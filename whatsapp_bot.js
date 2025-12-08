@@ -94,10 +94,10 @@ const initializeClient = async () => {
         clientReady = true;
         clientInitializing = false;
         console.log('\n' + '='.repeat(70));
-        console.log('✅ WhatsApp is ready!');
-        console.log('✅ Session saved and will persist across restarts');
-        console.log('✅ Bot is running silently in headless mode');
-        console.log('✅ Ready to send messages...');
+        console.log('[*] WhatsApp is ready!');
+        console.log('[*] Session saved and will persist across restarts');
+        console.log('[*] Bot is running silently in headless mode');
+        console.log('[*] Ready to send messages...');
         console.log('='.repeat(70) + '\n');
     });
 
@@ -185,7 +185,7 @@ app.post('/api/send-message', async (req, res) => {
         
         await whatsappClient.sendMessage(chatId, message);
         
-        console.log(`[✓] Message sent to ${phone}`);
+        console.log(`[[*]] Message sent to ${phone}`);
         res.json({
             success: true,
             message: 'Message sent successfully',
@@ -255,7 +255,7 @@ app.post('/api/send-audio', async (req, res) => {
             caption: caption || ''
         });
 
-        console.log(`[✓] Audio sent to ${phone}`);
+        console.log(`[[*]] Audio sent to ${phone}`);
         res.json({
             success: true,
             message: 'Audio sent successfully',
@@ -356,9 +356,9 @@ const PORT = process.env.PORT || 5001;
 
 const server = app.listen(PORT, () => {
     console.log('\n' + '='.repeat(70));
-    console.log('🤖 WhatsApp Bot Server Started');
+    console.log('[*] WhatsApp Bot Server Started');
     console.log('='.repeat(70));
-    console.log(`📡 API Server: http://localhost:${PORT}`);
+    console.log(`[*] API Server: http://localhost:${PORT}`);
     console.log('');
     console.log('Available Endpoints:');
     console.log('  POST /api/send-message     - Send text message');

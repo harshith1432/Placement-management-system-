@@ -86,7 +86,7 @@ const initializeClient = async () => {
         // QR CODE EVENT - Display when first login needed
         // ====================================================================
         client.on('qr', (qr) => {
-            log('INFO', '📱 WhatsApp QR Code received - Scan with your phone');
+            log('INFO', '[*] WhatsApp QR Code received - Scan with your phone');
             log('INFO', '='.repeat(70));
             
             // Display QR code in terminal
@@ -101,10 +101,10 @@ const initializeClient = async () => {
         // ====================================================================
         client.on('ready', () => {
             clientReady = true;
-            log('SUCCESS', '✅ WhatsApp client is ready!');
-            log('SUCCESS', '✅ Session authenticated and saved');
-            log('SUCCESS', '✅ Bot running in headless mode (no browser window)');
-            log('SUCCESS', '✅ Ready to send messages');
+            log('SUCCESS', '[*] WhatsApp client is ready!');
+            log('SUCCESS', '[*] Session authenticated and saved');
+            log('SUCCESS', '[*] Bot running in headless mode (no browser window)');
+            log('SUCCESS', '[*] Ready to send messages');
             log('INFO', '='.repeat(70));
         });
 
@@ -112,14 +112,14 @@ const initializeClient = async () => {
         // AUTHENTICATED EVENT - Session restored
         // ====================================================================
         client.on('authenticated', () => {
-            log('INFO', '🔐 Session authenticated (restored from cache)');
+            log('INFO', '[*] Session authenticated (restored from cache)');
         });
 
         // ====================================================================
         // AUTH FAILURE EVENT
         // ====================================================================
         client.on('auth_failure', (msg) => {
-            log('ERROR', '❌ Authentication failed: ' + msg);
+            log('ERROR', '[*] Authentication failed: ' + msg);
             clientReady = false;
         });
 
@@ -127,7 +127,7 @@ const initializeClient = async () => {
         // DISCONNECTED EVENT
         // ====================================================================
         client.on('disconnected', (reason) => {
-            log('WARN', '⚠️  Client disconnected: ' + reason);
+            log('WARN', '[*][*]  Client disconnected: ' + reason);
             clientReady = false;
         });
 
@@ -140,7 +140,7 @@ const initializeClient = async () => {
             try {
                 const contact = await message.getContact();
                 const sender = contact.name || contact.number;
-                log('MESSAGE', `📨 From ${sender}: ${message.body.substring(0, 100)}`);
+                log('MESSAGE', `[*] From ${sender}: ${message.body.substring(0, 100)}`);
             } catch (error) {
                 log('ERROR', 'Error processing message: ' + error.message);
             }
@@ -150,7 +150,7 @@ const initializeClient = async () => {
         // CONNECTION LOST EVENT
         // ====================================================================
         client.on('connection_lost', () => {
-            log('ERROR', '❌ Connection lost to WhatsApp');
+            log('ERROR', '[*] Connection lost to WhatsApp');
             clientReady = false;
         });
 
@@ -158,7 +158,7 @@ const initializeClient = async () => {
         // CALL EVENT
         // ====================================================================
         client.on('call', (call) => {
-            log('INFO', `📞 Incoming call from ${call.peerJid}`);
+            log('INFO', `[*] Incoming call from ${call.peerJid}`);
         });
 
         // ====================================================================
@@ -215,7 +215,7 @@ app.use((req, res, next) => {
 app.post('/send', async (req, res) => {
     try {
         if (!clientReady || !client) {
-            log('WARN', '⚠️  Send request received but client not ready');
+            log('WARN', '[*][*]  Send request received but client not ready');
             return res.status(503).json({
                 success: false,
                 error: 'WhatsApp client is not ready yet. Please wait...'
@@ -241,12 +241,12 @@ app.post('/send', async (req, res) => {
 
         const chatId = formattedPhone + '@c.us';
 
-        log('INFO', `📤 Sending text message to ${phone}`);
+        log('INFO', `[*] Sending text message to ${phone}`);
 
         // Send message
         const result = await client.sendMessage(chatId, message);
 
-        log('SUCCESS', `✅ Message sent to ${phone} (ID: ${result.id.id})`);
+        log('SUCCESS', `[*] Message sent to ${phone} (ID: ${result.id.id})`);
         
         res.json({
             success: true,
@@ -257,7 +257,7 @@ app.post('/send', async (req, res) => {
         });
 
     } catch (error) {
-        log('ERROR', `❌ Error sending message: ${error.message}`);
+        log('ERROR', `[*] Error sending message: ${error.message}`);
         res.status(500).json({
             success: false,
             error: error.message
@@ -278,7 +278,7 @@ app.post('/send', async (req, res) => {
 app.post('/send-audio', async (req, res) => {
     try {
         if (!clientReady || !client) {
-            log('WARN', '⚠️  Audio send request received but client not ready');
+            log('WARN', '[*][*]  Audio send request received but client not ready');
             return res.status(503).json({
                 success: false,
                 error: 'WhatsApp client is not ready yet'
@@ -296,7 +296,7 @@ app.post('/send-audio', async (req, res) => {
 
         // Check if file exists
         if (!fs.existsSync(audioPath)) {
-            log('ERROR', `❌ Audio file not found: ${audioPath}`);
+            log('ERROR', `[*] Audio file not found: ${audioPath}`);
             return res.status(400).json({
                 success: false,
                 error: `Audio file not found: ${audioPath}`
@@ -311,7 +311,7 @@ app.post('/send-audio', async (req, res) => {
 
         const chatId = formattedPhone + '@c.us';
 
-        log('INFO', `🔊 Sending audio message to ${phone} from ${audioPath}`);
+        log('INFO', `[*] Sending audio message to ${phone} from ${audioPath}`);
 
         // Create media from file
         const media = MessageMedia.fromFilePath(audioPath);
@@ -321,7 +321,7 @@ app.post('/send-audio', async (req, res) => {
             caption: caption || 'Voice Message'
         });
 
-        log('SUCCESS', `✅ Audio message sent to ${phone}`);
+        log('SUCCESS', `[*] Audio message sent to ${phone}`);
         
         res.json({
             success: true,
@@ -332,7 +332,7 @@ app.post('/send-audio', async (req, res) => {
         });
 
     } catch (error) {
-        log('ERROR', `❌ Error sending audio: ${error.message}`);
+        log('ERROR', `[*] Error sending audio: ${error.message}`);
         res.status(500).json({
             success: false,
             error: error.message
@@ -348,7 +348,7 @@ app.get('/status', (req, res) => {
     res.json({
         ready: clientReady,
         status: clientReady ? 'ready' : 'initializing',
-        message: clientReady ? '✅ Ready to send messages' : '⏳ Initializing...',
+        message: clientReady ? '[*] Ready to send messages' : '[*] Initializing...',
         timestamp: new Date().toISOString()
     });
 });
@@ -397,11 +397,11 @@ app.get('/info', async (req, res) => {
 app.post('/logout', async (req, res) => {
     try {
         if (client) {
-            log('INFO', '🚪 Logging out from WhatsApp...');
+            log('INFO', '[*] Logging out from WhatsApp...');
             await client.logout();
             clientReady = false;
             
-            log('SUCCESS', '✅ Logged out successfully');
+            log('SUCCESS', '[*] Logged out successfully');
         }
 
         res.json({
@@ -461,9 +461,9 @@ process.on('uncaughtException', (error) => {
 
 const server = app.listen(PORT, () => {
     log('INFO', '\n' + '='.repeat(70));
-    log('INFO', '🤖 WhatsApp Automation Bot - whatsapp-web.js');
+    log('INFO', '[*] WhatsApp Automation Bot - whatsapp-web.js');
     log('INFO', '='.repeat(70));
-    log('INFO', `📡 API Server: http://localhost:${PORT}`);
+    log('INFO', `[*] API Server: http://localhost:${PORT}`);
     log('INFO', '');
     log('INFO', 'Available Endpoints:');
     log('INFO', '  POST /send              - Send text message');

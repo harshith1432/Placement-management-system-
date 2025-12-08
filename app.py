@@ -45,7 +45,7 @@ class NodeBotManager:
         try:
             # Don't start multiple instances
             if self.bot_running and self.bot_process and self.bot_process.poll() is None:
-                print("[BOT] ℹ️  Node.js bot is already running (PID: {})".format(self.bot_process.pid))
+                print("[BOT] ℹ[*]  Node.js bot is already running (PID: {})".format(self.bot_process.pid))
                 return True
             
             # Get project directory
@@ -54,7 +54,7 @@ class NodeBotManager:
             
             # Check if index.js exists
             if not os.path.exists(bot_script):
-                print("[BOT] ❌ Error: index.js not found at {}".format(bot_script))
+                print("[BOT] [*] Error: index.js not found at {}".format(bot_script))
                 self.bot_running = False
                 return False
             
@@ -81,23 +81,23 @@ class NodeBotManager:
             )
             
             self.bot_running = True
-            print("[BOT] ✅ Node.js bot started successfully (PID: {})".format(self.bot_process.pid))
-            print("[BOT] ℹ️  Watch above for WhatsApp QR code...")
+            print("[BOT] [*] Node.js bot started successfully (PID: {})".format(self.bot_process.pid))
+            print("[BOT] ℹ[*]  Watch above for WhatsApp QR code...")
             
             # Give bot more time to initialize (increased to 10 seconds for Chrome startup)
-            print("[BOT] ⏳ Waiting for bot initialization (up to 15 seconds)...")
+            print("[BOT] [*] Waiting for bot initialization (up to 15 seconds)...")
             for i in range(15):
                 time.sleep(1)
                 if self.bot_process.poll() is not None:
                     # Process exited
                     break
                 if (i + 1) % 5 == 0:
-                    print("[BOT] ⏳ Still initializing... ({} seconds elapsed)".format(i + 1))
+                    print("[BOT] [*] Still initializing... ({} seconds elapsed)".format(i + 1))
             
             # Check if process is still alive
             if self.bot_process.poll() is not None:
-                print("[BOT] ⚠️  Bot process exited immediately. Check index.js for errors.")
-                print("[BOT] 💡 Possible causes:")
+                print("[BOT] [*][*]  Bot process exited immediately. Check index.js for errors.")
+                print("[BOT] [*] Possible causes:")
                 print("[BOT]    - Port 3000 already in use")
                 print("[BOT]    - Missing npm dependencies: run 'npm install'")
                 print("[BOT]    - Node.js not installed or not in PATH")
@@ -108,13 +108,13 @@ class NodeBotManager:
             return True
         
         except FileNotFoundError as e:
-            print("[BOT] ❌ Error: Node.js not found. Make sure Node.js is installed and in PATH")
+            print("[BOT] [*] Error: Node.js not found. Make sure Node.js is installed and in PATH")
             print("[BOT] Details: {}".format(str(e)))
             self.bot_running = False
             return False
         
         except Exception as e:
-            print("[BOT] ❌ Error starting bot: {}".format(str(e)))
+            print("[BOT] [*] Error starting bot: {}".format(str(e)))
             self.bot_running = False
             return False
     
@@ -131,14 +131,14 @@ class NodeBotManager:
             
             # Check if process is still running
             if self.bot_process.poll() is not None:
-                print("[BOT] ℹ️  Bot process already terminated")
+                print("[BOT] ℹ[*]  Bot process already terminated")
                 self.bot_running = False
                 return True
             
             pid = self.bot_process.pid
             
             # Try graceful termination first
-            print("[BOT] 🛑 Stopping bot process (PID: {})...".format(pid))
+            print("[BOT] [*] Stopping bot process (PID: {})...".format(pid))
             
             if os.name == 'nt':  # Windows
                 # Use Windows-specific process termination
@@ -164,11 +164,11 @@ class NodeBotManager:
                     pass
             
             self.bot_running = False
-            print("[BOT] ✅ Bot process terminated successfully")
+            print("[BOT] [*] Bot process terminated successfully")
             return True
         
         except Exception as e:
-            print("[BOT] ⚠️  Error stopping bot: {}".format(str(e)))
+            print("[BOT] [*][*]  Error stopping bot: {}".format(str(e)))
             self.bot_running = False
             return False
     
@@ -255,6 +255,20 @@ session_obj.init_app(app)
 
 
 # ==================== Database Initialization ====================
+
+def clear_old_sessions():
+    """Clear all session files on application startup to force re-login"""
+    session_dir = app.config.get('SESSION_FILE_DIR')
+    if session_dir and os.path.exists(session_dir):
+        try:
+            for filename in os.listdir(session_dir):
+                file_path = os.path.join(session_dir, filename)
+                if os.path.isfile(file_path):
+                    os.remove(file_path)
+            print("[SESSION] [*] Old sessions cleared - Users must login again")
+        except Exception as e:
+            print("[SESSION] [*][*]  Error clearing sessions: {}".format(str(e)))
+
 
 def init_db():
     """Initialize the database with all tables and default admin"""
@@ -374,11 +388,11 @@ def trigger_placement_notification(student):
         try:
             call_result = make_placement_call(student_data)
             if call_result.get('success'):
-                print(f"[CALL] ✅ Phone call initiated: {call_result.get('call_sid')}")
+                print(f"[CALL] [*] Phone call initiated: {call_result.get('call_sid')}")
             else:
-                print(f"[CALL] ℹ️  Phone call not sent: {call_result.get('message')}")
+                print(f"[CALL] ℹ[*]  Phone call not sent: {call_result.get('message')}")
         except Exception as e:
-            print(f"[CALL] ℹ️  Phone calling skipped: {e}")
+            print(f"[CALL] ℹ[*]  Phone calling skipped: {e}")
         
         # Update notification status
         if whatsapp_result:
@@ -1024,7 +1038,7 @@ def initialize_whatsapp_route():
     """Initialize WhatsApp Web connection"""
     try:
         print("\n" + "="*60)
-        print("🔐 Initializing WhatsApp Web...")
+        print("[*] Initializing WhatsApp Web...")
         print("="*60)
         
         # This will open WhatsApp Web and guide user through QR code
@@ -1149,6 +1163,9 @@ if __name__ == '__main__':
         # Create default admin user
         create_default_admin()
         
+        # Clear old sessions to force re-login on startup
+        clear_old_sessions()
+        
         # Print database status
         if db_exists:
             print("[INFO] [OK] Using existing database")
@@ -1156,39 +1173,39 @@ if __name__ == '__main__':
             print("[INFO] [OK] New database created successfully")
     
     print("""
-    ╔═══════════════════════════════════════════════════════════╗
-    ║     PLACEMENT MANAGEMENT SYSTEM - Flask Application      ║
-    ╚═══════════════════════════════════════════════════════════╝
+    ========================================================
+    PLACEMENT MANAGEMENT SYSTEM - Flask Application
+    ========================================================
     
-    🔐 Default Admin Credentials:
-       Username: admin
-       Password: admin
+    [*] Default Admin Credentials:
+        Username: admin
+        Password: admin
     
-    🌐 Starting server at http://localhost:5000
+    [*] Starting server at http://localhost:5000
     
-    📋 Features:
-       ✓ Admin Dashboard with full control
-       ✓ Teacher Dashboard with class management
-       ✓ Student CRUD operations
-       ✓ Automatic placement notifications
-       ✓ WhatsApp + Voice message automation
+    [*] Features:
+        - Admin Dashboard with full control
+        - Teacher Dashboard with class management
+        - Student CRUD operations
+        - Automatic placement notifications
+        - WhatsApp + Voice message automation
     
-    🤖 WhatsApp Bot Status:
-       Starting Node.js bot (Venom-Bot)...
+    [*] WhatsApp Bot Status:
+        Starting Node.js bot (Venom-Bot)...
     """)
     
     # Start the Node.js WhatsApp bot in background
-    print("[STARTUP] 🚀 Starting Node.js WhatsApp bot...")
+    print("[STARTUP] [*] Starting Node.js WhatsApp bot...")
     if bot_manager.start_bot(debug_mode=False):
-        print("[STARTUP] ✅ Node.js bot is running on http://localhost:3000")
-        print("[STARTUP] 📱 WhatsApp integration ready!")
+        print("[STARTUP] [OK] Node.js bot is running on http://localhost:3000")
+        print("[STARTUP] [OK] WhatsApp integration ready!")
     else:
-        print("[STARTUP] ⚠️  Could not start Node.js bot")
-        print("[STARTUP] 💡 Make sure Node.js is installed and index.js exists")
-        print("[STARTUP] 💡 Bot must be started manually for WhatsApp to work")
+        print("[STARTUP] [!] Could not start Node.js bot")
+        print("[STARTUP] [!] Make sure Node.js is installed and index.js exists")
+        print("[STARTUP] [!] Bot must be started manually for WhatsApp to work")
     
     print("""
-    ℹ️  Press Ctrl+C to stop the application (bot will be cleaned up automatically)
+    [*] Press Ctrl+C to stop the application (bot will be cleaned up automatically)
     """)
     
     app.run(debug=True, host='0.0.0.0', port=5000, use_reloader=False)
