@@ -11,6 +11,12 @@ from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
+# Load environment variables from .env file if it exists
+from dotenv import load_dotenv
+env_path = os.path.join(os.path.dirname(__file__), '.env')
+if os.path.exists(env_path):
+    load_dotenv(env_path)
+
 from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
 from flask_session import Session
 from werkzeug.utils import secure_filename
@@ -82,7 +88,7 @@ class NodeBotManager:
             
             self.bot_running = True
             print("[BOT] [*] Node.js bot started successfully (PID: {})".format(self.bot_process.pid))
-            print("[BOT] ℹ[*]  Watch above for WhatsApp QR code...")
+            print("[BOT] [*] Watch above for WhatsApp QR code...")
             
             # Give bot more time to initialize (increased to 10 seconds for Chrome startup)
             print("[BOT] [*] Waiting for bot initialization (up to 15 seconds)...")
