@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+
+{% block title %}Admin Login{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: center; align-items: center; min-height: calc(100vh - 200px);">
+    <div style="width: 100%; max-width: 450px;">
+        <div class="card" style="border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);">
+            <div style="padding: 2.5rem;">
+                <h2 style="text-align: center; margin-bottom: 0.5rem; font-size: 1.875rem; color: #1e40af;">👤 Admin Login</h2>
+                <p style="text-align: center; color: #64748b; margin-bottom: 2rem;">Enter your credentials to access the admin dashboard</p>
+                
+                <form method="POST">
+                    <div style="margin-bottom: 1.25rem;">
+                        <label for="username" style="display: block; margin-bottom: 0.5rem; font-weight: 500; color: #334155;">Username</label>
+                        <input type="text" id="username" name="username" required autofocus style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; transition: border-color 0.3s;" onblur="if(!this.value) this.style.borderColor='#cbd5e1'" onfocus="this.style.borderColor='#1e40af'">
+                    </div>
+                    
+                    <div style="margin-bottom: 1.5rem;">
+                        <label for="password" style="display: block; margin-bottom: 0.5rem; font-weight: 500; color: #334155;">Password</label>
+                        <input type="password" id="password" name="password" required style="width: 100%; padding: 0.75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; transition: border-color 0.3s;" onblur="if(!this.value) this.style.borderColor='#cbd5e1'" onfocus="this.style.borderColor='#1e40af'">
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" style="width: 100%; padding: 0.75rem; background-color: #1e40af; color: white; border: none; border-radius: 6px; font-weight: 600; font-size: 1rem; cursor: pointer; transition: background-color 0.3s; margin-bottom: 1rem;" onmouseover="this.style.backgroundColor='#3b82f6'" onmouseout="this.style.backgroundColor='#1e40af'">Login</button>
+                </form>
+                
+                <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid #e2e8f0;">
+                
+                <div style="text-align: center;">
+                    <a href="{{ url_for('login') }}" style="color: #1e40af; text-decoration: none; font-weight: 500; display: inline-block; padding: 0.5rem 1rem; border-radius: 6px; transition: background-color 0.3s;" onmouseover="this.style.backgroundColor='#eff6ff'" onmouseout="this.style.backgroundColor='transparent'">← Back to Login Choice</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

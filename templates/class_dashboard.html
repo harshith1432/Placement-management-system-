@@ -1,0 +1,268 @@
+{% extends "base.html" %}
+
+{% block title %}Class Dashboard - Placement Management System{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col col-full">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+                <h1>{{ class.course }}</h1>
+                <p class="text-muted">Specialisation: {{ class.specialisation }}</p>
+            </div>
+            <div style="display: flex; gap: 0.5rem;">
+                <a href="{{ url_for('add_student', class_id=class.id) }}" class="btn btn-primary">➕ Add Student</a>
+                <a href="{{ url_for('edit_class', class_id=class.id) }}" class="btn btn-secondary">✏️ Edit</a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col">
+        <div class="stat-box">
+            <div class="stat-box-value">{{ students_count }}</div>
+            <div class="stat-box-label">Total Students</div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="stat-box success">
+            <div class="stat-box-value">{{ placed_count }}</div>
+            <div class="stat-box-label">Placed</div>
+        </div>
+    </div>
+</div>
+
+<div class="row">
+    <div class="col col-full">
+        <div class="card">
+            <div class="card-header">
+                <h3>Students</h3>
+            </div>
+
+            <!-- Search Form -->
+            <div style="padding: 1rem 1.5rem; border-bottom: 1px solid #ddd;">
+                <form style="display: flex; align-items: center; gap: 0.5rem;">
+                    <label style="font-size: 0.9rem; font-weight: 500; white-space: nowrap;">Search:</label>
+                    <input type="text" id="studentSearch" placeholder="" style="padding: 0.6rem; font-size: 0.9rem; border: 1px solid #ccc; border-radius: 0.25rem; width: 300px;">
+                    <a href="#" id="clearSearch" class="btn btn-sm btn-secondary" style="font-size: 0.8rem; padding: 0.4rem; text-align: center; display: none;">Clear</a>
+                </form>
+            </div>
+
+            {% if students %}
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                            <tr>
+                                <th>USN</th>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Phone</th>
+                                <th>Company</th>
+                                <th>Package</th>
+                                <th>Status</th>
+                                <th>WhatsApp</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for student in students %}
+                            <tr>
+                                <td><strong>{{ student.usn }}</strong></td>
+                                <td>{{ student.full_name }}</td>
+                                <td>{{ student.email_id }}</td>
+                                <td>{{ student.phone_number }}</td>
+                                <td>{{ student.company_name or '-' }}</td>
+                                <td>{{ student.package or '-' }}</td>
+                                <td>
+                                    {% if student.company_name %}
+                                        <span class="badge badge-success">Placed</span>
+                                    {% else %}
+                                        <span class="badge badge-warning">Unplaced</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if student.company_name and student.package %}
+                                        <div class="whatsapp-status" data-student-id="{{ student.id }}" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                                            {% if student.whatsapp_notification_sent %}
+                                                <span class="status-indicator" style="width: 12px; height: 12px; border-radius: 50%; background-color: #28a745;" title="WhatsApp message sent"></span>
+                                                <span style="font-size: 0.8rem; color: #28a745;">Sent</span>
+                                            {% else %}
+                                                <span class="status-indicator" style="width: 12px; height: 12px; border-radius: 50%; background-color: #dc3545;" title="Click to send WhatsApp message"></span>
+                                                <span style="font-size: 0.8rem; color: #dc3545;">Not Sent</span>
+                                            {% endif %}
+                                        </div>
+                                    {% else %}
+                                        <span style="font-size: 0.8rem; color: #999;">-</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="{{ url_for('view_student', student_id=student.id) }}" class="btn btn-sm btn-info">View</a>
+                                        <a href="{{ url_for('edit_student', student_id=student.id) }}" class="btn btn-sm btn-primary">Edit</a>
+                                        <form method="POST" action="{{ url_for('delete_student', student_id=student.id) }}" style="display: inline;" onsubmit="return confirm('Are you sure?');">
+                                            <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="card-body">
+                    <p class="text-center text-muted">No students in this class yet. <a href="{{ url_for('add_student', class_id=class.id) }}">Add one</a></p>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const searchInput = document.getElementById('studentSearch');
+    const clearBtn = document.getElementById('clearSearch');
+    const tableBody = document.querySelector('table tbody');
+    
+    if (!searchInput || !tableBody) return;
+    
+    // Initial value from URL if exists
+    searchInput.value = "{{ search_query or '' }}";
+    if (searchInput.value) {
+        clearBtn.style.display = 'block';
+    }
+    
+    searchInput.addEventListener('input', function() {
+        const searchTerm = this.value.toLowerCase().trim();
+        const rows = tableBody.querySelectorAll('tr');
+        let visibleCount = 0;
+        
+        rows.forEach(row => {
+            const usn = row.cells[0]?.textContent?.toLowerCase() || '';
+            const name = row.cells[1]?.textContent?.toLowerCase() || '';
+            const email = row.cells[2]?.textContent?.toLowerCase() || '';
+            
+            if (usn.includes(searchTerm) || name.includes(searchTerm) || email.includes(searchTerm)) {
+                row.style.display = '';
+                visibleCount++;
+            } else {
+                row.style.display = 'none';
+            }
+        });
+        
+        // Show/hide clear button
+        if (searchTerm) {
+            clearBtn.style.display = 'block';
+        } else {
+            clearBtn.style.display = 'none';
+        }
+        
+        // Show "no results" message if needed
+        if (visibleCount === 0 && searchTerm) {
+            if (!document.getElementById('noResults')) {
+                const noResults = document.createElement('tr');
+                noResults.id = 'noResults';
+                noResults.innerHTML = '<td colspan="9" style="text-align: center; color: #999; padding: 2rem;">No matching students found</td>';
+                tableBody.appendChild(noResults);
+            }
+        } else {
+            const noResults = document.getElementById('noResults');
+            if (noResults) noResults.remove();
+        }
+    });
+    
+    // Clear button
+    clearBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        searchInput.value = '';
+        searchInput.dispatchEvent(new Event('input'));
+        searchInput.focus();
+    });
+    
+    // WhatsApp notification click handler
+    document.querySelectorAll('.whatsapp-status').forEach(statusDiv => {
+        statusDiv.addEventListener('click', function() {
+            const studentId = this.getAttribute('data-student-id');
+            const statusSpan = this.querySelector('.status-indicator');
+            const statusText = this.querySelector('span:last-child');
+            
+            // Check if already sent
+            if (statusText.textContent.trim() === 'Sent') {
+                alert('WhatsApp message has already been sent to this student.');
+                return;
+            }
+            
+            // Send notification
+            sendWhatsAppNotification(studentId, this);
+        });
+    });
+});
+
+function sendWhatsAppNotification(studentId, element) {
+    const statusDiv = element.closest('.whatsapp-status') || element;
+    const statusSpan = statusDiv.querySelector('.status-indicator');
+    const statusText = statusDiv.querySelector('span:last-child');
+    
+    // Show loading state
+    statusSpan.style.backgroundColor = '#ffc107';
+    statusText.textContent = 'Sending...';
+    statusText.style.color = '#ffc107';
+    
+    // Send request to backend
+    fetch('{{ url_for("send_whatsapp_notification") }}', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            student_id: parseInt(studentId)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            // Update to success state (green)
+            statusSpan.style.backgroundColor = '#28a745';
+            statusText.textContent = 'Sent';
+            statusText.style.color = '#28a745';
+            alert('WhatsApp message sent successfully!');
+        } else {
+            // Update to error state (red)
+            statusSpan.style.backgroundColor = '#dc3545';
+            statusText.textContent = 'Failed';
+            statusText.style.color = '#dc3545';
+            alert('Failed to send WhatsApp message: ' + (data.message || 'Unknown error'));
+        }
+    })
+    .catch(error => {
+        // Update to error state (red)
+        statusSpan.style.backgroundColor = '#dc3545';
+        statusText.textContent = 'Not Sent';
+        statusText.style.color = '#dc3545';
+        alert('Error sending WhatsApp message: ' + error.message);
+    });
+}
+
+function initializeWhatsApp() {
+    // Show loading message
+    alert('Opening WhatsApp Web in your browser. Please scan the QR code with your phone.');
+    
+    fetch('{{ url_for("initialize_whatsapp_route") }}', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'}
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            alert('✅ WhatsApp authenticated successfully! You can now send notifications to students.');
+        } else {
+            alert('❌ Error: ' + (data.message || 'Failed to authenticate WhatsApp'));
+        }
+    })
+    .catch(error => {
+        alert('❌ Error initializing WhatsApp: ' + error.message);
+    });
+}
+</script>
+{% endblock %}

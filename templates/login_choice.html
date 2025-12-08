@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+
+{% block title %}Login - Choose Role{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: center; align-items: center; min-height: calc(100vh - 200px);">
+    <div style="width: 100%; max-width: 500px;">
+        <div class="card" style="border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);">
+            <div style="padding: 2.5rem;">
+                <h2 style="text-align: center; margin-bottom: 0.5rem; font-size: 1.875rem; color: #1e40af;">🔐 Placement Management System</h2>
+                <p style="text-align: center; color: #64748b; margin-bottom: 2rem;">
+                    Select your role to login
+                </p>
+                
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+                    <a href="{{ url_for('admin_login') }}" style="padding: 1.25rem; background-color: #1e40af; color: white; text-decoration: none; border-radius: 8px; text-align: center; font-weight: 600; transition: background-color 0.3s; font-size: 1rem;" onmouseover="this.style.backgroundColor='#3b82f6'" onmouseout="this.style.backgroundColor='#1e40af'">
+                        👤 Admin Login
+                    </a>
+                    <a href="{{ url_for('teacher_login') }}" style="padding: 1.25rem; background-color: #16a34a; color: white; text-decoration: none; border-radius: 8px; text-align: center; font-weight: 600; transition: background-color 0.3s; font-size: 1rem;" onmouseover="this.style.backgroundColor='#22c55e'" onmouseout="this.style.backgroundColor='#16a34a'">
+                        👨‍🏫 Teacher Login
+                    </a>
+                </div>
+                
+                <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid #e2e8f0;">
+                
+                <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 1rem;">
+                    <p style="margin: 0; color: #1e40af; font-weight: 500; font-size: 0.875rem;">
+                        💡 <strong>Tip:</strong> You can be logged in as both Admin and Teacher at the same time in different browser tabs!
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Placement Management System{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block extra_css %}{% endblock %}
+</head>
+<body>
+    {% if 'user_id' in session %}
+    <header>
+        <div class="container">
+            <nav>
+                <a href="{{ url_for('index') }}" class="logo">📋 PMS</a>
+                <ul class="nav-menu">
+                    {% if session.get('role') == 'admin' %}
+                        <li class="{% if request.endpoint == 'admin_dashboard' %}active{% endif %}">
+                            <a href="{{ url_for('admin_dashboard') }}">Dashboard</a>
+                        </li>
+                        <li class="{% if request.endpoint == 'view_teachers' %}active{% endif %}">
+                            <a href="{{ url_for('view_teachers') }}">Teachers</a>
+                        </li>
+                        <li class="{% if request.endpoint == 'admin_view_classes' %}active{% endif %}">
+                            <a href="{{ url_for('admin_view_classes') }}">Classes</a>
+                        </li>
+                        <li class="{% if request.endpoint == 'admin_view_students' %}active{% endif %}">
+                            <a href="{{ url_for('admin_view_students') }}">Students</a>
+                        </li>
+                    {% else %}
+                        <li class="{% if request.endpoint == 'teacher_dashboard' %}active{% endif %}">
+                            <a href="{{ url_for('teacher_dashboard') }}">Dashboard</a>
+                        </li>
+                    {% endif %}
+                </ul>
+                <div class="user-info">
+                    <span class="user-badge">{{ session.get('role').upper() }}</span>
+                    <a href="javascript:history.back()" class="btn btn-sm btn-outline">← Back</a>
+                    <a href="{{ url_for('logout') }}" class="btn btn-sm btn-outline">Logout</a>
+                </div>
+            </nav>
+        </div>
+    </header>
+    {% endif %}
+
+    <main>
+        <div class="container-lg" style="padding-top: 2rem; padding-bottom: 2rem;">
+            {% with messages = get_flashed_messages(with_categories=true) %}
+                {% if messages %}
+                    {% for category, message in messages %}
+                        <div class="alert alert-{{ 'success' if category == 'success' else 'danger' if category == 'danger' else 'warning' if category == 'warning' else 'info' }}">
+                            <span>{{ message }}</span>
+                            <span class="alert-close" onclick="this.parentElement.style.display='none';">&times;</span>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+            {% endwith %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+
+    <footer>
+        <p>&copy; 2025 Placement Management System. All rights reserved.</p>
+        <p><small>A modern placement tracking and notification system</small></p>
+    </footer>
+
+    <script>
+        // Auto-hide alerts after 5 seconds
+        document.addEventListener('DOMContentLoaded', function() {
+            const alerts = document.querySelectorAll('.alert');
+            alerts.forEach(alert => {
+                setTimeout(() => {
+                    alert.style.display = 'none';
+                }, 5000);
+            });
+        });
+    </script>
+
+    {% block extra_js %}{% endblock %}
+</body>
+</html>
