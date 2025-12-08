@@ -26,56 +26,65 @@ Complete CRUD operations with fields:
 ### Automatic Actions
 When a student's placement is confirmed:
 1. 📱 **WhatsApp Message**: Automated message sent to parent's WhatsApp
-2. 🔊 **Voice Message**: Local TTS generates message in parent's language
-3. ✅ **Status Update**: Student marked as "Placed"
+2. 🔊 **Voice Message**: Generated using Google Text-to-Speech (gTTS) in parent's language
+3. ☎️ **Phone Call**: Voice call via Twilio with placement details
+4. ✅ **Status Update**: Student marked as "Placed"
 
 ## Technology Stack
 
-- **Backend**: Flask (Python)
-- **Database**: SQLite with SQLAlchemy ORM
+- **Backend**: Flask (Python) + SQLAlchemy ORM
+- **Database**: SQLite3
 - **Frontend**: HTML5 + CSS3 + JavaScript
-- **TTS**: pyttsx3 (local, no API keys)
-- **WhatsApp**: Selenium with Headless Chrome (background automation)
-- **Theme**: Light institutional (White + Blue)
+- **Voice Messages**: Google Text-to-Speech (gTTS)
+- **WhatsApp**: Node.js bot with whatsapp-web.js (Selenium + Chrome)
+- **Phone Calls**: Twilio API with TwiML voice responses
+- **Multi-language**: 11 Indian languages support
+- **Theme**: Modern responsive design (Blue + White)
 
 ## Project Structure
 
 ```
 Placement Management System/
 │
-├── app.py                      # Main Flask application
-├── models.py                   # Database models
-├── voice_generator.py          # TTS functionality
-├── whatsapp_automation.py      # WhatsApp automation
+├── app.py                      # Flask application with all routes
+├── models.py                   # SQLAlchemy database models
+├── translator.py               # 11-language translation engine
+├── notification_generator.py   # Multi-channel notification templates
+├── voice_generator.py          # Google TTS integration (gTTS)
+├── whatsapp_automation.py      # Node.js bot automation (Selenium)
+├── twilio_calling.py           # Twilio phone call integration
+│
+├── index.js                    # Node.js WhatsApp bot server
+├── package.json                # NPM dependencies
 ├── requirements.txt            # Python dependencies
-├── database.db                 # SQLite database
 │
 ├── static/
 │   ├── css/
-│   │   └── style.css          # Main stylesheet
-│   ├── js/                    # JavaScript files
-│   ├── uploads/               # Student documents
-│   └── audio/                 # Generated voice messages
+│   │   └── style.css           # Modern responsive stylesheet
+│   ├── js/
+│   │   └── main.js             # Frontend JavaScript
+│   ├── uploads/                # Student document uploads
+│   └── audio/                  # Generated voice messages
 │
-└── templates/
-    ├── base.html              # Base template
-    ├── login.html             # Login page
-    ├── admin_dashboard.html   # Admin dashboard
-    ├── teacher_dashboard.html # Teacher dashboard
-    ├── class_dashboard.html   # Class view
-    ├── add_student.html       # Add student form
-    ├── edit_student.html      # Edit student form
-    ├── view_student.html      # Student details
-    ├── add_teacher.html       # Add teacher form
-    ├── view_teachers.html     # Teachers list
-    ├── view_teacher.html      # Teacher details
-    ├── edit_teacher.html      # Edit teacher
-    ├── add_class.html         # Add class form
-    ├── edit_class.html        # Edit class
-    ├── admin_view_classes.html # All classes
-    ├── admin_view_students.html # All students
-    ├── 404.html               # 404 error page
-    └── 500.html               # 500 error page
+├── templates/                  # 22 HTML Jinja2 templates
+│   ├── base.html               # Base template
+│   ├── login*.html             # Login pages (admin/teacher/choice)
+│   ├── *_dashboard.html        # Dashboard pages
+│   ├── add_*.html              # Add forms
+│   ├── edit_*.html             # Edit forms
+│   ├── view_*.html             # View pages
+│   └── *.html                  # Error pages (404, 500)
+│
+├── instance/
+│   └── placement.db            # SQLite database
+│
+├── logs/                       # Application logs
+│   └── whatsapp_log_*.json     # Message logs
+│
+├── tokens/                     # WhatsApp session tokens
+│   └── placement_bot/          # Automation session data
+│
+└── README.md                   # This documentation
 ```
 
 ## Installation & Setup
@@ -92,7 +101,27 @@ cd "d:\projects softwares\Placement Management System"
 pip install -r requirements.txt
 ```
 
-### 3. WhatsApp Setup (First Time Only)
+### 3. Configure Twilio Phone Calls (Optional)
+
+To enable phone call notifications, set these environment variables:
+
+```bash
+# Windows PowerShell
+$env:TWILIO_ACCOUNT_SID = "your_account_sid"
+$env:TWILIO_AUTH_TOKEN = "your_auth_token"
+$env:TWILIO_PHONE_NUMBER = "+1234567890"
+```
+
+Or on Linux/Mac:
+```bash
+export TWILIO_ACCOUNT_SID="your_account_sid"
+export TWILIO_AUTH_TOKEN="your_auth_token"
+export TWILIO_PHONE_NUMBER="+1234567890"
+```
+
+Without these, phone calls won't be sent but WhatsApp and voice messages still work.
+
+### 4. WhatsApp Setup (First Time Only)
 
 Before using WhatsApp notifications, run the setup script once:
 
@@ -118,7 +147,8 @@ This will:
 python app.py
 ```
 
-The application will start at `http://localhost:5000`
+The Flask application starts at `http://localhost:5000`
+The WhatsApp Node.js bot auto-starts and runs on port 3000
 
 ## Default Login Credentials
 
@@ -184,32 +214,26 @@ Notifications are sent when:
 - Package field is filled
 - Student hasn't received notification yet
 
-### What Happens
-1. **Text Message**: Congratulations message sent via WhatsApp Web
-2. **Voice Note**: Generated using pyttsx3 in student's language
-3. **Status Update**: Student marked as "Placed"
+### What Happens (3 Parallel Channels)
 
-### WhatsApp Setup
+1. **WhatsApp Message**: 
+   - Automated message via WhatsApp Web (Node.js bot)
+   - Sent to parent's WhatsApp number
+   - Language: Parent's mother tongue
 
-For WhatsApp automation to work:
+2. **Voice Call**: 
+   - Automated TTS voice message via Google Text-to-Speech
+   - Saved as MP3 in `static/audio/`
+   - Language: Parent's mother tongue
 
-1. **Open WhatsApp Web**
-   - Visit https://web.whatsapp.com in your browser
-   - Scan QR code with your phone
-   - Keep the tab open during notification sending
+3. **Phone Call** (if Twilio configured):
+   - Automated voice call via Twilio API
+   - Plays TwiML voice response with placement details
+   - Parent hears message directly on phone
 
-2. **Phone Number Format**
-   - Use format: +91XXXXX XXXXX (with country code)
-   - Application will auto-format if needed
+### Multi-language Support
 
-3. **Message Log**
-   - All message attempts are logged in `logs/` directory
-   - Check logs for debugging
-
-## Voice Message Customization
-
-The voice messages are generated using **pyttsx3** with support for multiple languages:
-
+**11 Indian Languages Supported:**
 - English (en)
 - Hindi (hi)
 - Tamil (ta)
@@ -217,8 +241,12 @@ The voice messages are generated using **pyttsx3** with support for multiple lan
 - Kannada (ka)
 - Malayalam (ml)
 - Marathi (mr)
+- Gujarati (gu)
+- Bengali (bn)
+- Punjabi (pa)
+- Urdu (ur)
 
-The student's "Mother Tongue" field determines the voice language.
+Language determined by student's "Mother Tongue" field.
 
 ## Database Models
 
@@ -276,26 +304,34 @@ The student's "Mother Tongue" field determines the voice language.
 ## Troubleshooting
 
 ### WhatsApp Notifications Not Sending
-1. Ensure WhatsApp Web tab is open
-2. Check browser console for errors
-3. Verify phone number format (+91XXXXX XXXXX)
-4. Check logs in `logs/` directory
+1. Ensure WhatsApp Web bot is running (check port 3000)
+2. Verify bot session is active (check `tokens/placement_bot/`)
+3. Check phone number format (+91XXXXX XXXXX)
+4. Review logs in `logs/whatsapp_log_*.json`
 
 ### Voice Messages Not Generated
-1. Verify pyttsx3 is installed: `pip install pyttsx3`
+1. Verify gTTS is installed: `pip install gtts`
 2. Check `static/audio/` directory exists
-3. Ensure sufficient disk space
+3. Ensure internet connection (gTTS uses Google API)
 4. Try with English language first
 
-### Database Issues
-1. Delete `database.db` to reset
-2. Restart application to recreate
-3. Check permissions on database directory
+### Phone Calls Not Working
+1. Verify Twilio environment variables are set
+2. Check account balance in Twilio console
+3. Verify phone numbers have correct format with country code
+4. Check `twilio_calling.py` integration is enabled
 
-### Import Errors
-1. Ensure all packages installed: `pip install -r requirements.txt`
-2. Use correct Python version: Python 3.8+
-3. Create virtual environment if needed
+### Database Issues
+1. Delete `instance/placement.db` to reset
+2. Restart application to recreate
+3. Check permissions on instance directory
+4. Verify SQLite3 is installed
+
+### WhatsApp Bot Not Starting
+1. Check Node.js is installed: `node --version`
+2. Install NPM dependencies: `npm install` (in project root)
+3. Check port 3000 is not in use
+4. Review bot session in `tokens/placement_bot/`
 
 ## API Endpoints
 
@@ -335,22 +371,23 @@ The student's "Mother Tongue" field determines the voice language.
 
 ## Customization
 
-### Changing Theme Colors
-Edit `static/css/style.css`:
-```css
-:root {
-    --primary: #1e40af;           /* Change blue color */
-    --primary-light: #3b82f6;
-    --primary-dark: #1e3a8a;
-    /* ... other colors ... */
-}
-```
+### Notification Messages
+Edit in `notification_generator.py`:
+- WhatsApp message templates
+- Voice message scripts (multilingual)
+- Phone call TwiML responses
 
-### Modifying WhatsApp Message
-Edit `whatsapp_automation.py` in `send_placement_notification()` method
+### Twilio Voice Configuration
+Edit in `twilio_calling.py`:
+- Voice parameters (rate, pitch)
+- Message content
+- Call routing logic
 
-### Changing Voice Message
-Edit `voice_generator.py` in `generate_placement_message()` method
+### Languages & Translation
+Edit in `translator.py`:
+- Add new languages
+- Modify existing translations
+- Change default language
 
 ## Performance Considerations
 
@@ -381,13 +418,28 @@ cp -r static/uploads uploads.backup
 python app.py
 ```
 
-### Production Deployment
-1. Set `debug=False` in app.py
-2. Use production WSGI server (Gunicorn, uWSGI)
-3. Set up environment variables
-4. Use PostgreSQL instead of SQLite
-5. Configure HTTPS/SSL
-6. Use reverse proxy (Nginx)
+## Production Deployment
+
+### Environment Variables
+```bash
+# Flask
+FLASK_ENV=production
+FLASK_DEBUG=0
+
+# Twilio (optional, for phone calls)
+TWILIO_ACCOUNT_SID=your_account_sid
+TWILIO_AUTH_TOKEN=your_auth_token
+TWILIO_PHONE_NUMBER=+1234567890
+```
+
+### Recommended Setup
+1. Use PostgreSQL instead of SQLite
+2. Deploy with Gunicorn/uWSGI server
+3. Use Nginx as reverse proxy
+4. Configure HTTPS/SSL certificates
+5. Run WhatsApp bot as separate service
+6. Use supervisor/systemd for process management
+7. Set up log rotation for large deployments
 
 ## License
 
