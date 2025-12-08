@@ -19,6 +19,7 @@ from werkzeug.security import generate_password_hash
 from models import db, User, Teacher, Class, Student, UserSession
 from voice_generator import create_placement_notification_voice
 from whatsapp_automation import send_placement_whatsapp, initialize_whatsapp
+from twilio_calling import make_placement_call
 
 
 # ==================== Node.js Bot Process Management ====================
@@ -191,7 +192,7 @@ def cleanup_bot_process():
     """Called when Flask exits to clean up bot process"""
     print("\n[SHUTDOWN] Cleaning up bot process...")
     bot_manager.stop_bot()
-    print("[SHUTDOWN] ✓ Cleanup complete")
+    print("[SHUTDOWN] [OK] Cleanup complete")
 
 
 # Register atexit handler to clean up bot on shutdown
@@ -348,6 +349,7 @@ def create_default_admin():
 def trigger_placement_notification(student):
     """
     Trigger placement notification when company name and package are filled
+    Sends: WhatsApp message + Voice message + Phone call (if Twilio configured)
     Respects student's send_whatsapp preference
     """
     try:
@@ -364,11 +366,19 @@ def trigger_placement_notification(student):
         
         student_data = student.to_dict()
         
-        # Note: Voice generation now happens automatically inside send_placement_whatsapp()
-        # with translation support, so we don't pre-generate it here anymore
-        
         # Send WhatsApp notification
         whatsapp_result = send_placement_whatsapp(student_data)
+        
+        # Attempt to make phone call if Twilio is configured
+        call_result = None
+        try:
+            call_result = make_placement_call(student_data)
+            if call_result.get('success'):
+                print(f"[CALL] ✅ Phone call initiated: {call_result.get('call_sid')}")
+            else:
+                print(f"[CALL] ℹ️  Phone call not sent: {call_result.get('message')}")
+        except Exception as e:
+            print(f"[CALL] ℹ️  Phone calling skipped: {e}")
         
         # Update notification status
         if whatsapp_result:
@@ -1141,9 +1151,9 @@ if __name__ == '__main__':
         
         # Print database status
         if db_exists:
-            print("[INFO] ✓ Using existing database")
+            print("[INFO] [OK] Using existing database")
         else:
-            print("[INFO] ✓ New database created successfully")
+            print("[INFO] [OK] New database created successfully")
     
     print("""
     ╔═══════════════════════════════════════════════════════════╗

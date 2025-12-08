@@ -178,6 +178,78 @@ def make_call_simple(parent_phone, call_script):
     return make_call_with_script(parent_phone, call_script, 'Student', 'Company')
 
 
+def make_placement_call(student_data):
+    """
+    Make a placement notification call using Twilio
+    
+    Args:
+        student_data (dict): Student data dictionary containing:
+            - full_name: Student's full name
+            - parent_phone: Parent's phone number
+            - company_name: Company name
+            - package: Salary package
+            - mother_tongue: Language code
+    
+    Returns:
+        dict: {
+            'success': bool,
+            'message': str,
+            'call_sid': str or None
+        }
+    """
+    try:
+        from notification_generator import CALL_SCRIPTS
+        
+        # Extract data
+        student_name = student_data.get('full_name', 'Student')
+        parent_phone = student_data.get('parent_phone', '').strip()
+        company_name = student_data.get('company_name', 'Company')
+        package = student_data.get('package', 'Unknown')
+        mother_tongue = student_data.get('mother_tongue', 'en')
+        
+        # Validate phone number
+        if not parent_phone:
+            return {
+                'success': False,
+                'message': 'Parent phone number not found',
+                'call_sid': None
+            }
+        
+        # Get call script in the appropriate language
+        call_script = CALL_SCRIPTS.get(mother_tongue, CALL_SCRIPTS['en'])
+        call_script = call_script.format(
+            name=student_name,
+            company=company_name,
+            package=package
+        )
+        
+        print(f"\n{'='*60}")
+        print(f"Making placement notification call")
+        print(f"{'='*60}")
+        print(f"Parent: {student_name}'s parent | Phone: {parent_phone}")
+        print(f"Company: {company_name} | Package: {package} LPA")
+        print(f"Language: {mother_tongue}")
+        print(f"{'='*60}\n")
+        
+        # Make the call
+        result = make_call_with_script(
+            parent_phone=parent_phone,
+            call_script=call_script,
+            student_name=student_name,
+            company_name=company_name
+        )
+        
+        return result
+        
+    except Exception as e:
+        print(f"[ERROR] Error making placement call: {e}")
+        return {
+            'success': False,
+            'message': str(e),
+            'call_sid': None
+        }
+
+
 def test_twilio_config():
     """Test Twilio configuration"""
     
