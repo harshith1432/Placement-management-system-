@@ -18,10 +18,10 @@ TWILIO_PHONE_NUMBER = os.getenv('TWILIO_PHONE_NUMBER')
 ### Option 1: Set Environment Variables (Windows PowerShell)
 
 ```powershell
-# Set environment variables
-$env:TWILIO_ACCOUNT_SID = "AC540b9cbfaf9a78bc072dae71bd09db04"
-$env:TWILIO_AUTH_TOKEN = "a2172b730128ef2f10c1279b721aae98"
-$env:TWILIO_PHONE_NUMBER = "+16592461614"
+# Set environment variables (replace with your actual credentials)
+$env:TWILIO_ACCOUNT_SID = "your_account_sid_here"
+$env:TWILIO_AUTH_TOKEN = "your_auth_token_here"
+$env:TWILIO_PHONE_NUMBER = "your_twilio_phone_number"
 
 # Verify they're set
 Write-Host $env:TWILIO_ACCOUNT_SID
@@ -37,9 +37,9 @@ python app.py
 1. Create `.env` file in project root:
 
 ```bash
-TWILIO_ACCOUNT_SID=AC540b9cbfaf9a78bc072dae71bd09db04
-TWILIO_AUTH_TOKEN=a2172b730128ef2f10c1279b721aae98
-TWILIO_PHONE_NUMBER=+16592461614
+TWILIO_ACCOUNT_SID=your_account_sid_here
+TWILIO_AUTH_TOKEN=your_auth_token_here
+TWILIO_PHONE_NUMBER=your_twilio_phone_number
 ```
 
 2. Install python-dotenv:
@@ -64,10 +64,10 @@ python app.py
 ### Option 3: Persistent Environment Variables (Windows Registry)
 
 ```powershell
-# Set permanent environment variables
-[Environment]::SetEnvironmentVariable("TWILIO_ACCOUNT_SID", "AC540b9cbfaf9a78bc072dae71bd09db04", "User")
-[Environment]::SetEnvironmentVariable("TWILIO_AUTH_TOKEN", "a2172b730128ef2f10c1279b721aae98", "User")
-[Environment]::SetEnvironmentVariable("TWILIO_PHONE_NUMBER", "+16592461614", "User")
+# Set permanent environment variables (replace with your actual credentials)
+[Environment]::SetEnvironmentVariable("TWILIO_ACCOUNT_SID", "your_account_sid_here", "User")
+[Environment]::SetEnvironmentVariable("TWILIO_AUTH_TOKEN", "your_auth_token_here", "User")
+[Environment]::SetEnvironmentVariable("TWILIO_PHONE_NUMBER", "your_twilio_phone_number", "User")
 
 # Verify (restart PowerShell first)
 $env:TWILIO_ACCOUNT_SID
@@ -266,9 +266,9 @@ If NO:
 
 ### Step 1: Set Credentials
 ```powershell
-$env:TWILIO_ACCOUNT_SID = "AC540b9cbfaf9a78bc072dae71bd09db04"
-$env:TWILIO_AUTH_TOKEN = "a2172b730128ef2f10c1279b721aae98"
-$env:TWILIO_PHONE_NUMBER = "+16592461614"
+$env:TWILIO_ACCOUNT_SID = "your_account_sid_here"
+$env:TWILIO_AUTH_TOKEN = "your_auth_token_here"
+$env:TWILIO_PHONE_NUMBER = "your_twilio_phone_number"
 ```
 
 ### Step 2: Verify Configuration
@@ -386,9 +386,9 @@ Environment="TWILIO_PHONE_NUMBER=value"
 
 ```powershell
 # Set credentials (Windows PowerShell)
-$env:TWILIO_ACCOUNT_SID = "AC540b9cbfaf9a78bc072dae71bd09db04"
-$env:TWILIO_AUTH_TOKEN = "a2172b730128ef2f10c1279b721aae98"
-$env:TWILIO_PHONE_NUMBER = "+16592461614"
+$env:TWILIO_ACCOUNT_SID = "your_account_sid_here"
+$env:TWILIO_AUTH_TOKEN = "your_auth_token_here"
+$env:TWILIO_PHONE_NUMBER = "your_twilio_phone_number"
 
 # Verify credentials
 Write-Host $env:TWILIO_ACCOUNT_SID
@@ -407,9 +407,9 @@ python app.py
 
 ```bash
 # Set credentials (Linux/Mac)
-export TWILIO_ACCOUNT_SID="AC540b9cbfaf9a78bc072dae71bd09db04"
-export TWILIO_AUTH_TOKEN="a2172b730128ef2f10c1279b721aae98"
-export TWILIO_PHONE_NUMBER="+16592461614"
+export TWILIO_ACCOUNT_SID="your_account_sid_here"
+export TWILIO_AUTH_TOKEN="your_auth_token_here"
+export TWILIO_PHONE_NUMBER="your_twilio_phone_number"
 
 # Verify credentials
 echo $TWILIO_ACCOUNT_SID

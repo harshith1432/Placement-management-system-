@@ -76,13 +76,13 @@ def test_credentials():
         
         print(f"Missing: {', '.join(missing)}\n")
         print("Set them using (Windows PowerShell):")
-        print("  $env:TWILIO_ACCOUNT_SID = 'AC540b9cbfaf9a78bc072dae71bd09db04'")
-        print("  $env:TWILIO_AUTH_TOKEN = 'a2172b730128ef2f10c1279b721aae98'")
-        print("  $env:TWILIO_PHONE_NUMBER = '+16592461614'")
+        print("  $env:TWILIO_ACCOUNT_SID = 'your_account_sid_here'")
+        print("  $env:TWILIO_AUTH_TOKEN = 'your_auth_token_here'")
+        print("  $env:TWILIO_PHONE_NUMBER = 'your_twilio_phone_number'")
         print("\nOr (Linux/Mac):")
-        print("  export TWILIO_ACCOUNT_SID='AC540b9cbfaf9a78bc072dae71bd09db04'")
-        print("  export TWILIO_AUTH_TOKEN='a2172b730128ef2f10c1279b721aae98'")
-        print("  export TWILIO_PHONE_NUMBER='+16592461614'")
+        print("  export TWILIO_ACCOUNT_SID='your_account_sid_here'")
+        print("  export TWILIO_AUTH_TOKEN='your_auth_token_here'")
+        print("  export TWILIO_PHONE_NUMBER='your_twilio_phone_number'")
         
         print("\n" + "=" * 70 + "\n")
         return False

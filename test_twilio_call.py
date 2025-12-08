@@ -21,9 +21,9 @@ def test_twilio_call():
     if not all([account_sid, auth_token, from_number]):
         print("\n❌ Missing Twilio credentials")
         print("\nSet them using:")
-        print("  $env:TWILIO_ACCOUNT_SID = 'AC540b9cbfaf9a78bc072dae71bd09db04'")
-        print("  $env:TWILIO_AUTH_TOKEN = 'a2172b730128ef2f10c1279b721aae98'")
-        print("  $env:TWILIO_PHONE_NUMBER = '+16592461614'")
+        print("  $env:TWILIO_ACCOUNT_SID = 'your_account_sid'")
+        print("  $env:TWILIO_AUTH_TOKEN = 'your_auth_token'")
+        print("  $env:TWILIO_PHONE_NUMBER = 'your_twilio_phone_number'")
         return False
     
     try:
