@@ -87,7 +87,7 @@
                         
                         {% if student.confirmation_letter_path %}
                         <p><strong>Confirmation:</strong><br>
-                            <a href="{{ student.confirmation_letter_path }}" target="_blank" class="btn btn-sm btn-info">📄 View Letter</a>
+                            <a href="{{ student.confirmation_letter_path }}" class="btn btn-sm btn-info">📄 View Letter</a>
                         </p>
                         {% endif %}
 
@@ -113,7 +113,7 @@
             <div class="card-body">
                 {% if student.confirmation_letter_path %}
                     <p><strong>Confirmation Letter:</strong></p>
-                    <a href="{{ student.confirmation_letter_path }}" target="_blank" class="btn btn-sm btn-primary">📥 Download</a>
+                    <a href="{{ student.confirmation_letter_path }}" class="btn btn-sm btn-primary">📥 Download</a>
                     <p style="margin-top: 0.5rem;"><small class="text-muted">{{ student.confirmation_letter_path.split('/')[-1] }}</small></p>
                 {% else %}
                     <p class="text-muted">No confirmation letter uploaded yet.</p>

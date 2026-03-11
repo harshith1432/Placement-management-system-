@@ -51,27 +51,92 @@ def check_calling_api_available():
 
 # Pre-built call scripts for phone calls (simpler, conversational)
 CALL_SCRIPTS = {
-    'en': 'Hello. Your child {name} has been selected for a job at {company} with a package of {package} Lakh Rupees. Congratulations.',
+    'en': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'kn': 'ನಮಸ್ಕಾರ. ನಿಮ್ಮ ಮಗುವಾದ {name} ಅವರು {company} ಕಂಪನಿಯಲ್ಲಿ {package} ಲಕ್ಷ ರೂಪಾಯಿ ಪ್ಯಾಕೇಜ್ ಜೊತೆ ಕೆಲಸಕ್ಕೆ ಆಯ್ಕೆಯಾಗಿದ್ದಾರೆ. ಅಭಿನಂದನೆಗಳು.',
+    'kn': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'ta': 'வணக்கம். உங்கள் குழந்தை {name} அவர்கள் {company} நிறுவனத்தில் {package} லட்சம் ரூபாய் சம்பளத்துடன் வேலைக்கு தேர்ந்தெடுக்கப்பட்டுள்ளார். வாழ்த்துக்கள்.',
+    'ta': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'hi': 'नमस्कार. आपके बच्चे {name} को {company} कंपनी में {package} लाख रुपये के पैकेज के साथ नौकरी मिली है. बधाई हो.',
+    'hi': (
+        "प्रिय अभिभावकों, यह कॉल जैन यूनिवर्सिटी बेंगलुरु के स्कूल ऑफ CS & IT की ओर से "
+        "स्वचालित रूप से जनरेट किया गया है। आपको यह बताते हुए हमें खुशी हो रही है कि आपके "
+        "बच्चे {name} को {company} कंपनी में {package} लाख रुपये वार्षिक पैकेज के साथ चयन मिला है। "
+        "इस शानदार उपलब्धि पर हमारी हार्दिक शुभकामनाएँ। धन्यवाद, आपका दिन शुभ हो।"
+    ),
     
-    'te': 'నమస్కారం. మీ బిడ్డ {name} గారు {company} కంపెనీలో {package} లక్షల రూపాయల ప్యాకేజీతో ఉద్యోగానికి ఎంపికయ్యారు. అభినందనలు.',
+    'te': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
+
+    'ml': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'ml': 'നമസ്കാരം. നിങ്ങളുടെ മകൻ അല്ലെങ്കിൽ മകൾ {name} {company} കമ്പനിയിൽ {package} ലക്ഷത്തിന്റെ പാക്കേജോടെ ജോലിക്ക് തിരഞ്ഞെടുക്കപ്പെട്ടിരിക്കുന്നു. അഭിനന്ദനങ്ങൾ.',
+    'gu': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'gu': 'નમસ્કાર. તમારા બાળક {name} ને {company} કંપનીમાં {package} લાખ રૂપિયાના પેકેજ સાથે નોકરી મળી છે. અભિનંદન.',
+    'mr': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'mr': 'नमस्कार. आपल्या मुलगा किंवा मुलगी {name} यांची {company} कंपनीत {package} लाख रुपयांच्या पॅकेजसह निवड झाली आहे. अभिनंदन.',
+    'pa': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'pa': 'ਸਤ ਸ੍ਰੀ ਅਕਾਲ. ਤੁਹਾਡੇ ਬੱਚੇ {name} ਦੀ {company} ਕੰਪਨੀ ਵਿੱਚ {package} ਲੱਖ ਰੁਪਏ ਦੇ ਪੈਕੇਜ ਨਾਲ ਨੌਕਰੀ ਲਈ ਚੋਣ ਹੋਈ ਹੈ. ਮੁਬਾਰਕਾਂ.',
+    'bn': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
     
-    'bn': 'নমস্কার. আপনার সন্তান {name} {company} কোম্পানিতে {package} লক্ষ টাকার প্যাকেজসহ চাকরি পেয়েছেন. অভিনন্দন.',
-    
-    'or': 'ନମସ୍କାର. ଆପଣଙ୍କ ସନ୍ତାନ {name}ଙ୍କୁ {company} କମ୍ପାନୀରେ {package} ଲକ୍ଷ ଟଙ୍କା ପ୍ୟାକେଜ ସହିତ ଚାକିରି ମିଳିଛି. ଅଭିନନ୍ଦନ.',
+    'or': (
+        "Dear parents, this is an auto-generated call from the School of CS & IT, "
+        "Jain University, Bengaluru. We are pleased to inform you that your ward "
+        "{name} has successfully been placed in {company} with an annual package of "
+        "{package} lakhs per annum. We heartily congratulate you on this wonderful "
+        "achievement. Thank you, have a good day."
+    ),
 }
 
 

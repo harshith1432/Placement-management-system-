@@ -7,9 +7,12 @@ import secrets
 import atexit
 import subprocess
 import time
+import threading
+from queue import Queue
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
+import io
 
 # Load environment variables from .env file if it exists
 from dotenv import load_dotenv
@@ -17,14 +20,26 @@ env_path = os.path.join(os.path.dirname(__file__), '.env')
 if os.path.exists(env_path):
     load_dotenv(env_path)
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify
+from flask import Flask, render_template, request, redirect, url_for, session, flash, jsonify, send_file, make_response
 from flask_session import Session
 from werkzeug.utils import secure_filename
 from werkzeug.security import generate_password_hash
 
+import sys
+from pathlib import Path
+
+# Add src/python to sys.path for imports
+project_root = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.join(project_root, 'src', 'python'))
+
 from models import db, User, Teacher, Class, Student, UserSession
 from voice_generator import create_placement_notification_voice
-from whatsapp_automation import send_placement_whatsapp, initialize_whatsapp
+from whatsapp_automation import (
+    send_placement_whatsapp,
+    initialize_whatsapp,
+    send_placement_call_with_twilio,
+    get_placement_notifications,
+)
 from twilio_calling import make_placement_call
 
 
@@ -56,7 +71,8 @@ class NodeBotManager:
             
             # Get project directory
             project_dir = os.path.dirname(os.path.abspath(__file__))
-            bot_script = os.path.join(project_dir, 'index.js')
+            bot_dir = os.path.join(project_dir, 'src', 'node')
+            bot_script = os.path.join(bot_dir, 'index.js')
             
             # Check if index.js exists
             if not os.path.exists(bot_script):
@@ -79,7 +95,7 @@ class NodeBotManager:
             # Start the Node.js bot process
             self.bot_process = subprocess.Popen(
                 ['node', 'index.js'],
-                cwd=project_dir,
+                cwd=bot_dir,
                 stdout=stdout,
                 stderr=stderr,
                 startupinfo=startup_info,
@@ -208,7 +224,7 @@ atexit.register(cleanup_bot_process)
 # Configuration
 UPLOAD_FOLDER = 'static/uploads'
 AUDIO_FOLDER = 'static/audio'
-ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'}
+ALLOWED_EXTENSIONS = {'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'xlsx', 'xls', 'csv'}
 MAX_FILE_SIZE = 10 * 1024 * 1024  # 10MB
 
 # Initialize Flask app
@@ -220,15 +236,8 @@ try:
 except OSError:
     pass
 
-# Use persistent secret key for multiple users
-secret_key_file = os.path.join(app.instance_path, 'secret_key.txt')
-if os.path.exists(secret_key_file):
-    with open(secret_key_file, 'r') as f:
-        app.config['SECRET_KEY'] = f.read().strip()
-else:
-    app.config['SECRET_KEY'] = secrets.token_hex(32)
-    with open(secret_key_file, 'w') as f:
-        f.write(app.config['SECRET_KEY'])
+# Use persistent secret key from environment or default to a generated one
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY') or secrets.token_hex(32)
 
 # Session configuration for multiple concurrent users
 app.config['SESSION_TYPE'] = 'filesystem'
@@ -239,7 +248,7 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 app.config['SESSION_COOKIE_NAME'] = 'placement_session'
 app.config['SESSION_REFRESH_EACH_REQUEST'] = False
 
-app.config['SQLALCHEMY_DATABASE_URI'] = f'sqlite:///{os.path.join(app.instance_path, "database.db")}'
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('SQLALCHEMY_DATABASE_URI') or f'sqlite:///{os.path.join(app.instance_path, "database.db")}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
 app.config['MAX_CONTENT_LENGTH'] = MAX_FILE_SIZE
@@ -318,7 +327,7 @@ def login_required(f):
     def decorated_function(*args, **kwargs):
         if 'admin_id' not in session and 'teacher_id' not in session:
             flash('Please login first.', 'warning')
-            return redirect(url_for('login'))
+            return redirect(url_for('index'))
         return f(*args, **kwargs)
     return decorated_function
 
@@ -384,30 +393,28 @@ def trigger_placement_notification(student):
             print(f"[INFO] WhatsApp notifications disabled for student: {student.full_name}")
             return False
         
-        student_data = student.to_dict()
-        
-        # Send WhatsApp notification
-        whatsapp_result = send_placement_whatsapp(student_data)
-        
-        # Attempt to make phone call if Twilio is configured
+        # Enqueue whatsapp + call tasks for background processing
+        enqueue_whatsapp_task(student.id)
+        enqueue_call_task(student.id)
+        whatsapp_success = None
         call_result = None
+        call_success = None
+
+        # Update notification status (whatsapp + call metadata)
         try:
-            call_result = make_placement_call(student_data)
-            if call_result.get('success'):
-                print(f"[CALL] [*] Phone call initiated: {call_result.get('call_sid')}")
-            else:
-                print(f"[CALL] ℹ[*]  Phone call not sent: {call_result.get('message')}")
-        except Exception as e:
-            print(f"[CALL] ℹ[*]  Phone calling skipped: {e}")
-        
-        # Update notification status
-        if whatsapp_result:
-            student.notification_sent = True
-            student.notification_sent_at = datetime.utcnow()
+            # We mark tasks queued; workers will update to actual status once processed
+            student.last_whatsapp_status = 'queued'
+            student.last_call_status = 'queued'
+            # Keep using notification_sent flag for general notifications
+            if whatsapp_success:
+                student.notification_sent = True
+                student.notification_sent_at = datetime.utcnow()
             db.session.commit()
-            return True
-        
-        return False
+            return whatsapp_success or call_success
+        except Exception as e:
+            db.session.rollback()
+            print(f"Error committing notification status to DB: {e}")
+            return whatsapp_success or call_success
         
     except Exception as e:
         print(f"Error triggering placement notification: {e}")
@@ -425,10 +432,10 @@ def before_request():
 
 # ==================== Authentication Routes ====================
 
+# NOTE: /login alias intentionally redirects to the landing page. Kept for backwards compatibility.
 @app.route('/login')
 def login():
-    """Main login page - redirect to admin or teacher login"""
-    return render_template('login_choice.html')
+    return redirect(url_for('index'))
 
 
 @app.route('/admin/login', methods=['GET', 'POST'])
@@ -444,6 +451,7 @@ def admin_login():
             # Store ONLY admin_id - never clear teacher_id
             session.permanent = True
             session['admin_id'] = user.id
+            session['role'] = 'admin'
             session['admin_username'] = user.username
             
             flash(f'Welcome Admin {username}!', 'success')
@@ -467,6 +475,7 @@ def teacher_login():
             # Store ONLY teacher_id - never clear admin_id
             session.permanent = True
             session['teacher_id'] = user.id
+            session['role'] = 'teacher'
             session['teacher_username'] = user.username
             
             flash(f'Welcome Teacher {username}!', 'success')
@@ -483,6 +492,11 @@ def admin_logout():
     """Logout from admin session ONLY - does NOT clear teacher session"""
     username = session.pop('admin_id', None)
     session.pop('admin_username', None)
+    # If teacher still logged in, preserve role, otherwise clear it
+    if session.get('teacher_id'):
+        session['role'] = 'teacher'
+    else:
+        session.pop('role', None)
     flash('Admin logged out successfully.', 'info')
     # Redirect to home, which will show teacher dashboard if teacher is logged in
     return redirect(url_for('index'))
@@ -494,6 +508,11 @@ def teacher_logout():
     """Logout from teacher session ONLY - does NOT clear admin session"""
     username = session.pop('teacher_id', None)
     session.pop('teacher_username', None)
+    # If admin still logged in, preserve role, otherwise clear it
+    if session.get('admin_id'):
+        session['role'] = 'admin'
+    else:
+        session.pop('role', None)
     flash('Teacher logged out successfully.', 'info')
     # Redirect to home, which will show admin dashboard if admin is logged in
     return redirect(url_for('index'))
@@ -506,8 +525,9 @@ def logout():
     session.pop('admin_username', None)
     session.pop('teacher_id', None)
     session.pop('teacher_username', None)
+    session.pop('role', None)
     flash('You have been logged out.', 'info')
-    return redirect(url_for('login'))
+    return redirect(url_for('index'))
 
 
 
@@ -522,8 +542,8 @@ def index():
     # Check teacher session
     if 'teacher_id' in session and session.get('teacher_id'):
         return redirect(url_for('teacher_dashboard'))
-    # Neither logged in, go to login
-    return redirect(url_for('login'))
+    # Neither logged in, show the new landing index page
+    return render_template('index.html')
 
 
 @app.route('/dashboard')
@@ -533,7 +553,7 @@ def dashboard():
         return redirect(url_for('admin_dashboard'))
     if 'teacher_id' in session and session.get('teacher_id'):
         return redirect(url_for('teacher_dashboard'))
-    return redirect(url_for('login'))
+    return redirect(url_for('index'))
 
 
 @app.route('/admin/dashboard')
@@ -838,6 +858,607 @@ def class_dashboard(class_id):
     return render_template('class_dashboard.html', **context)
 
 
+# --- Excel import helpers and teacher endpoints (Bulk upload, preview, update) --- #
+
+import csv
+import time
+import uuid
+from pathlib import Path
+
+EXCEL_UPLOAD_DIR = os.path.join(UPLOAD_FOLDER, 'excel_uploads')
+Path(EXCEL_UPLOAD_DIR).mkdir(parents=True, exist_ok=True)
+
+# Delay (seconds) between notifications to avoid rate limits and ensure sequential calls
+# Delay (seconds) between notifications to avoid rate limits and ensure sequential calls
+EXCEL_NOTIFICATION_DELAY_SECONDS = int(os.getenv('EXCEL_NOTIFICATION_DELAY_SECONDS', '3'))
+# Number of retries for call attempts
+EXCEL_CALL_RETRY_COUNT = int(os.getenv('EXCEL_CALL_RETRY_COUNT', '2'))
+
+# Background task rate-limits
+CALL_RATE_DELAY_SECONDS = int(os.getenv('CALL_RATE_DELAY_SECONDS', '10'))  # seconds between calls
+WHATSAPP_RATE_DELAY_SECONDS = int(os.getenv('WHATSAPP_RATE_DELAY_SECONDS', '1'))  # seconds between whatsapp sends in worker
+
+# Background queues
+CALL_TASK_QUEUE = Queue()
+WHATSAPP_TASK_QUEUE = Queue()
+CLIENT_QUEUES = set()
+# Number of retries for call attempts
+EXCEL_CALL_RETRY_COUNT = int(os.getenv('EXCEL_CALL_RETRY_COUNT', '2'))
+
+
+def _save_uploaded_excel(file_obj, prefix='excel'):
+    """Save uploaded file to instance upload folder and return filepath"""
+    filename = secure_filename(f"{prefix}_{int(time.time())}_{file_obj.filename}")
+    filepath = os.path.join(EXCEL_UPLOAD_DIR, filename)
+    file_obj.save(filepath)
+    return filepath
+
+
+def _parse_excel_file(filepath):
+    """
+    Parse a CSV/XLSX/XLS into list[dict].
+    Supports: CSV (utf-8) and XLSX via openpyxl (no mandatory pandas dependency).
+    """
+    ext = filepath.rsplit('.', 1)[-1].lower()
+    rows = []
+    try:
+        if ext in ('xlsx', 'xls'):
+            try:
+                import openpyxl
+            except ImportError:
+                raise RuntimeError("openpyxl required to read Excel files (pip install openpyxl)")
+            wb = openpyxl.load_workbook(filepath, read_only=True, data_only=True)
+            ws = wb.active
+            it = ws.iter_rows(values_only=True)
+            headers = []
+            for i, row in enumerate(it):
+                if i == 0:
+                    headers = [str(cell).strip() if cell is not None else '' for cell in row]
+                    continue
+                if not any(cell is not None and str(cell).strip() != '' for cell in row):
+                    continue
+                d = {}
+                for h, cell in zip(headers, row):
+                    if h:
+                        d[h.strip().lower()] = str(cell).strip() if cell is not None else ''
+                rows.append(d)
+        elif ext == 'csv':
+            with open(filepath, newline='', encoding='utf-8') as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    normalized = {}
+                    for k, v in row.items():
+                        if k is None:
+                            # Skip any extra values without corresponding headers
+                            continue
+                        kk = k.strip().lower()
+                        normalized[kk] = (v.strip() if v else '')
+                    rows.append(normalized)
+        else:
+            raise RuntimeError('Unsupported file type')
+    except Exception as e:
+        return {'error': str(e)}
+    return rows
+
+
+def _normalize_row_keys(row):
+    """Helper to map ambiguous Excel column names to our expected fields"""
+    mapping = {
+        'usn': 'usn',
+        'usn number': 'usn',
+        'name': 'full_name',
+        'full_name': 'full_name',
+        'email': 'email_id',
+        'email_id': 'email_id',
+        'phone': 'phone_number',
+        'phone number': 'phone_number',
+        'phone_number': 'phone_number',
+        'mother tongue': 'mother_tongue',
+        'mother_tongue': 'mother_tongue',
+        'parent name': 'parent_name',
+        'parent_name': 'parent_name',
+        'parent email': 'parent_email',
+        'parent_email': 'parent_email',
+        'parent phone': 'parent_phone',
+        'parent_phone': 'parent_phone',
+        'company': 'company_name',
+        'company name': 'company_name',
+        'company_name': 'company_name',
+        'package': 'package',
+        'package (lpa)': 'package',
+       
+    }
+    out = {}
+    for k, v in row.items():
+        if not k:
+            continue
+        kk = k.strip().lower()
+        mapped = mapping.get(kk, kk)
+        out[mapped] = v.strip() if isinstance(v, str) else (str(v).strip() if v is not None else '')
+    return out
+
+
+def _compute_preview(class_id, rows):
+    """Compare Excel rows with DB, return preview (to_insert, to_update, to_deactivate)"""
+    existing = {s.usn.upper(): s for s in Student.query.filter_by(class_id=class_id).all()}
+    usns_in_file = set()
+    to_insert = []
+    to_update = []
+    for r in rows:
+        rnorm = _normalize_row_keys(r)
+        usn = (rnorm.get('usn') or '').strip().upper()
+        if not usn:
+            continue
+        usns_in_file.add(usn)
+        st = existing.get(usn)
+        if st:
+            # detect changes
+            changes = {}
+            for fld in ['full_name', 'phone_number', 'email_id', 'mother_tongue',
+                        'parent_name', 'parent_phone', 'parent_email', 'company_name',
+                        'package', 'preferred_voice', 'preferred_prosody', 'external_id']:
+                newv = rnorm.get(fld) or None
+                oldv = getattr(st, fld)
+                if (str(newv or '') != str(oldv or '')):
+                    changes[fld] = {'old': oldv, 'new': newv}
+            if changes:
+                to_update.append({'usn': usn, 'changes': changes, 'data': rnorm})
+        else:
+            to_insert.append({'usn': usn, 'data': rnorm})
+    # Deactivate: any existing usn not in the file
+    to_deactivate = [usn for usn in existing.keys() if usn not in usns_in_file]
+    return {
+        'to_insert_count': len(to_insert),
+        'to_update_count': len(to_update),
+        'to_deactivate_count': len(to_deactivate),
+        'to_insert': to_insert[:50],
+        'to_update': to_update[:50],
+        'to_deactivate': to_deactivate[:50],
+    }
+
+
+def _apply_updates(class_id, rows, notify=True):
+    """
+    Apply inserts / updates / deactivations to DB.
+    Returns list of per-student results including notification statuses when notify=True.
+    """
+    results = []
+    rows_norm = [_normalize_row_keys(r) for r in rows]
+    existing = {s.usn.upper(): s for s in Student.query.filter_by(class_id=class_id).all()}
+    seen_usns = set()
+
+    # Insert / Update from file
+    for r in rows_norm:
+        usn = (r.get('usn') or '').strip().upper()
+        if not usn:
+            continue
+        seen_usns.add(usn)
+        student = existing.get(usn)
+        if student is None:
+            # Insert
+            student = Student(
+                class_id=class_id,
+                usn=usn,
+                full_name=r.get('full_name') or '',
+                phone_number=r.get('phone_number') or '',
+                email_id=r.get('email_id') or '',
+                mother_tongue=r.get('mother_tongue') or '',
+                parent_name=r.get('parent_name') or '',
+                parent_phone=r.get('parent_phone') or '',
+                parent_email=r.get('parent_email') or '',
+                company_name=r.get('company_name') or None,
+                package=r.get('package') or None,
+               
+            )
+            db.session.add(student)
+            action = 'inserted'
+        else:
+            # Update
+            action = 'updated'
+            for fld in ['full_name', 'phone_number', 'email_id', 'mother_tongue',
+                        'parent_name', 'parent_phone', 'parent_email', 'company_name',
+                        'package']:
+                val = r.get(fld)
+                if val is not None:
+                    setattr(student, fld, val or None)
+            student.is_active = (str(r.get('is_active') or 'true').strip().lower() not in ['false', '0', 'no'])
+
+        try:
+            db.session.flush()  # get id for new rows
+            db.session.commit()
+        except Exception as e:
+            db.session.rollback()
+            results.append({'usn': usn, 'action': action, 'success': False, 'error': str(e)})
+            continue
+
+        # If company+package present -> trigger notification (if requested)
+        notify_result = None
+        if notify and student.company_name and student.package:
+            try:
+                # Send WhatsApp + voice + call where applicable and update fields
+                from datetime import datetime
+                student_data = student.to_dict()
+
+                print(f"[BULK] Sending notifications for USN {student.usn} - {student.full_name}")
+
+                # WhatsApp (blocking call)
+                whatsapp_result = send_placement_whatsapp(student_data)
+
+                # Call: enqueue for background processing to avoid overloading Twilio
+                pn = student.parent_phone
+                call_script = get_placement_notifications(student.full_name, student.company_name, student.package, student.mother_tongue).get('call_script', '')
+                enqueue_call_task(student.id)
+                call_result = {'success': None, 'message': 'queued'}
+                # mark queued state in DB; worker will update to sent/failed
+                student.last_call_status = 'queued'
+
+                # Update DB statuses
+                student.whatsapp_notification_sent = bool(whatsapp_result.get('success') if isinstance(whatsapp_result, dict) else whatsapp_result)
+                student.last_whatsapp_status = 'sent' if student.whatsapp_notification_sent else 'failed'
+                student.last_call_status = 'sent' if call_result.get('success') else 'failed'
+                student.notification_sent = student.whatsapp_notification_sent
+                student.notification_sent_at = datetime.utcnow() if student.whatsapp_notification_sent else student.notification_sent_at
+                db.session.commit()
+                notify_result = {'whatsapp': whatsapp_result, 'call': call_result}
+                # Broadcast student updated to clients
+                try:
+                    broadcast_event({'type': 'student_updated', 'student_id': student.id, 'class_id': class_id})
+                except Exception:
+                    pass
+            except Exception as e:
+                db.session.rollback()
+                notify_result = {'error': str(e)}
+        results.append({'usn': usn, 'action': action, 'success': True, 'notify': notify_result})
+        # Small pause to avoid rate limits and ensure sequential behaviour
+        time.sleep(EXCEL_NOTIFICATION_DELAY_SECONDS)
+
+    # Deactivate any students missing from file
+    all_usns_in_db = set(existing.keys())
+    to_deactivate = [usn for usn in all_usns_in_db if usn not in seen_usns]
+    for usn in to_deactivate:
+        st = existing.get(usn)
+        if st and st.is_active:
+            st.is_active = False
+            try:
+                db.session.commit()
+                try:
+                    broadcast_event({'type': 'student_updated', 'student_id': st.id, 'class_id': class_id})
+                except Exception:
+                    pass
+                results.append({'usn': usn, 'action': 'deactivated', 'success': True})
+            except Exception as e:
+                db.session.rollback()
+                results.append({'usn': usn, 'action': 'deactivated', 'success': False, 'error': str(e)})
+
+    return results
+
+
+def enqueue_call_task(student_id):
+    try:
+        CALL_TASK_QUEUE.put(student_id)
+        print(f"[QUEUE] Enqueued call for student {student_id}")
+        # Mark queued state in DB so UI shows queued
+        try:
+            with app.app_context():
+                student = Student.query.get(student_id)
+                if student and student.last_call_status != 'queued':
+                    student.last_call_status = 'queued'
+                    db.session.commit()
+        except Exception:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[QUEUE] Failed to enqueue call: {e}")
+        return False
+        # Broadcast queue event to clients
+        broadcast_event({'type': 'task_queued', 'task': 'call', 'student_id': student_id})
+        return True
+
+
+def enqueue_whatsapp_task(student_id):
+    try:
+        WHATSAPP_TASK_QUEUE.put(student_id)
+        print(f"[QUEUE] Enqueued whatsapp for student {student_id}")
+        # Mark queued state in DB so UI shows queued
+        try:
+            with app.app_context():
+                student = Student.query.get(student_id)
+                if student and student.last_whatsapp_status != 'queued':
+                    student.last_whatsapp_status = 'queued'
+                    db.session.commit()
+        except Exception:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"[QUEUE] Failed to enqueue whatsapp: {e}")
+        return False
+        # Broadcast queue event to clients
+        broadcast_event({'type': 'task_queued', 'task': 'whatsapp', 'student_id': student_id})
+        return True
+
+
+def call_worker():
+    print("[WORKER] Call worker thread started")
+    while True:
+        student_id = CALL_TASK_QUEUE.get()
+        try:
+            with app.app_context():
+                student = Student.query.get(student_id)
+                if not student:
+                    print(f"[WORKER] Student {student_id} not found for call task")
+                    continue
+                print(f"[WORKER] Processing call for {student.usn} -> {student.parent_phone}")
+                student_data = student.to_dict()
+                placement_notifications = get_placement_notifications(student.full_name, student.company_name, student.package, student.mother_tongue)
+                call_script = placement_notifications.get('call_script', '')
+                language_code = placement_notifications.get('language_code', 'en')
+                call_result = send_placement_call_with_twilio(
+                    student.parent_phone,
+                    call_script,
+                    student.full_name,
+                    student.company_name,
+                    language_code,
+                    call_voice=student.preferred_voice,
+                    call_prosody=student.preferred_prosody
+                )
+                student.last_call_status = 'sent' if (call_result.get('success') if isinstance(call_result, dict) else call_result) else 'failed'
+                db.session.commit()
+                print(f"[WORKER] Call result for {student.usn}: {student.last_call_status}")
+                broadcast_event({'type': 'task_completed', 'task': 'call', 'student_id': student.id, 'status': student.last_call_status, 'last_call_status': student.last_call_status})
+        except Exception as e:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+            print(f"[WORKER] Error processing call task for {student_id}: {e}")
+        finally:
+            try:
+                time.sleep(CALL_RATE_DELAY_SECONDS)
+            except Exception:
+                pass
+            CALL_TASK_QUEUE.task_done()
+
+
+def broadcast_event(payload: dict):
+    """Send payload dict (JSON) to all connected SSE clients by pushing to their queues."""
+    import json
+    p = json.dumps(payload)
+    dead_clients = []
+    for q in list(CLIENT_QUEUES):
+        try:
+            q.put(p)
+        except Exception as e:
+            print(f"[SSE] Failed to broadcast to client queue: {e}")
+            dead_clients.append(q)
+    # Remove dead clients
+    for q in dead_clients:
+        CLIENT_QUEUES.discard(q)
+
+
+def whatsapp_worker():
+    print("[WORKER] WhatsApp worker thread started")
+    while True:
+        student_id = WHATSAPP_TASK_QUEUE.get()
+        try:
+            with app.app_context():
+                student = Student.query.get(student_id)
+                if not student:
+                    print(f"[WORKER] Student {student_id} not found for whatsapp task")
+                    continue
+                print(f"[WORKER] Sending whatsapp to {student.usn} -> {student.parent_phone}")
+                whatsapp_result = send_placement_whatsapp(student.to_dict())
+                whatsapp_success = (whatsapp_result.get('success') if isinstance(whatsapp_result, dict) else whatsapp_result)
+                student.whatsapp_notification_sent = bool(whatsapp_success)
+                student.last_whatsapp_status = 'sent' if whatsapp_success else 'failed'
+                if whatsapp_success:
+                    student.notification_sent = True
+                    student.notification_sent_at = datetime.utcnow()
+                db.session.commit()
+                print(f"[WORKER] WhatsApp result for {student.usn}: {student.last_whatsapp_status}")
+                broadcast_event({'type': 'task_completed', 'task': 'whatsapp', 'student_id': student.id, 'status': student.last_whatsapp_status, 'whatsapp_notification_sent': student.whatsapp_notification_sent})
+        except Exception as e:
+            try:
+                db.session.rollback()
+            except Exception:
+                pass
+            print(f"[WORKER] Error processing whatsapp task for {student_id}: {e}")
+        finally:
+            try:
+                time.sleep(WHATSAPP_RATE_DELAY_SECONDS)
+            except Exception:
+                pass
+            WHATSAPP_TASK_QUEUE.task_done()
+
+
+def start_task_workers():
+    # start workers if they are not already started
+    if not hasattr(app, 'task_workers_started') or not app.task_workers_started:
+        t1 = threading.Thread(target=call_worker, daemon=True)
+        t1.start()
+        t2 = threading.Thread(target=whatsapp_worker, daemon=True)
+        t2.start()
+        app.task_workers_started = True
+        print('[WORKER] Background task workers started')
+
+
+@app.route('/events')
+def sse_events():
+    """Server-Sent Events endpoint used by clients to receive background updates."""
+    from flask import Response, stream_with_context
+    import json
+
+    def gen():
+        q = Queue()
+        CLIENT_QUEUES.add(q)
+        try:
+            while True:
+                try:
+                    data = q.get(timeout=15)
+                except Exception:
+                    # heartbeat
+                    yield "event: ping\ndata: {}\n\n"
+                    continue
+                yield f"data: {data}\n\n"
+        finally:
+            CLIENT_QUEUES.discard(q)
+
+    return Response(stream_with_context(gen()), mimetype='text/event-stream')
+
+
+@app.route('/class/<int:class_id>/student-row/<int:student_id>')
+def get_student_row(class_id, student_id):
+    from flask import abort
+    student = Student.query.filter_by(id=student_id, class_id=class_id).first()
+    if not student:
+        abort(404)
+    return render_template('_student_row.html', student=student)
+
+
+@app.route('/teacher/<int:class_id>/upload_excel', methods=['POST'])
+@teacher_required
+def teacher_upload_excel(class_id):
+    """Upload Excel file for preview/update (saves file and returns saved filename)."""
+    if 'excel_file' not in request.files:
+        return jsonify({'success': False, 'message': 'No file uploaded'}), 400
+    f = request.files['excel_file']
+    if not f or f.filename == '':
+        return jsonify({'success': False, 'message': 'No file uploaded'}), 400
+    ext = f.filename.rsplit('.', 1)[-1].lower()
+    if ext not in ['xlsx', 'xls', 'csv']:
+        return jsonify({'success': False, 'message': 'Unsupported file type'}), 400
+    filepath = _save_uploaded_excel(f, prefix=f"class{class_id}")
+    return jsonify({'success': True, 'filename': os.path.basename(filepath), 'path': filepath})
+
+
+@app.route('/teacher/<int:class_id>/preview_excel', methods=['POST'])
+@teacher_required
+def teacher_preview_excel(class_id):
+    """
+    Parse uploaded Excel (file or saved filename) and return preview:
+    to_insert_count, to_update_count, to_deactivate_count and sample rows.
+    """
+    # Accept either a direct file upload or a previously saved filename
+    file_obj = request.files.get('excel_file')
+    if file_obj:
+        filepath = _save_uploaded_excel(file_obj, prefix=f"class{class_id}_preview")
+    else:
+        filename = request.form.get('filename') or request.json.get('filename') if request.json else None
+        if not filename:
+            return jsonify({'success': False, 'message': 'No file provided'}), 400
+        filepath = os.path.join(EXCEL_UPLOAD_DIR, filename)
+        if not os.path.exists(filepath):
+            return jsonify({'success': False, 'message': 'File not found on server'}), 404
+
+    parsed = _parse_excel_file(filepath)
+    if isinstance(parsed, dict) and parsed.get('error'):
+        return jsonify({'success': False, 'message': parsed.get('error')}), 400
+    # Basic header validation: ensure required columns are present (USN, Name, Phone number)
+    if parsed and isinstance(parsed, list) and len(parsed) > 0:
+        # Build a fake row from headers to test normalization mapping
+        header_keys = [k for k in parsed[0].keys() if k]
+        fake_row = {k: '' for k in header_keys}
+        normalized_headers = set(_normalize_row_keys(fake_row).keys())
+        required_map = {'usn': 'USN', 'full_name': 'Name', 'phone_number': 'Phone number'}
+        missing = [v for k, v in required_map.items() if k not in normalized_headers]
+        if missing:
+            return jsonify({'success': False, 'message': f'Missing required columns: {", ".join(missing)}'}), 400
+    preview = _compute_preview(class_id, parsed)
+    # Provide a lightweight sample for UI
+    sample_rows = parsed[:50]
+    return jsonify({'success': True, 'preview': preview, 'sample': sample_rows, 'filename': os.path.basename(filepath)})
+
+
+@app.route('/teacher/<int:class_id>/download_excel_template')
+@teacher_required
+def download_excel_template(class_id):
+    """Generate and return a blank Excel/CSV template for this class (headers only)."""
+    # Define canonical headers used by the import
+    headers = [
+        'USN', 'Name', 'Email', 'Phone number', 'Mother Tongue', 'Parent Name', 'Parent Email', 'Parent Phone', 'Company Name', 'Package (LPA)'
+    ]
+
+    fmt = request.args.get('format', 'xlsx').lower()
+    filename = f'class_{class_id}_template.{"csv" if fmt == "csv" else "xlsx"}'
+
+    if fmt == 'csv':
+        # CSV fallback
+        import csv
+        sio = io.StringIO()
+        writer = csv.DictWriter(sio, fieldnames=headers)
+        writer.writeheader()
+        writer.writerow({h: '' for h in headers})
+        data = sio.getvalue().encode('utf-8')
+        return send_file(io.BytesIO(data), as_attachment=True, download_name=filename, mimetype='text/csv')
+
+    # Default: XLSX using openpyxl if available
+    try:
+        import openpyxl
+        from openpyxl import Workbook
+        wb = Workbook()
+        ws = wb.active
+        ws.append(headers)
+        ws.append(['' for _ in headers])
+        bio = io.BytesIO()
+        wb.save(bio)
+        bio.seek(0)
+        return send_file(bio, as_attachment=True, download_name=filename, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    except ImportError:
+        # Fallback to CSV if openpyxl isn't installed
+        import csv
+        sio = io.StringIO()
+        writer = csv.DictWriter(sio, fieldnames=headers)
+        writer.writeheader()
+        writer.writerow({h: '' for h in headers})
+        data = sio.getvalue().encode('utf-8')
+        return send_file(io.BytesIO(data), as_attachment=True, download_name=f'class_{class_id}_template.csv', mimetype='text/csv')
+
+
+@app.route('/teacher/<int:class_id>/update_excel', methods=['POST'])
+@teacher_required
+def teacher_update_excel(class_id):
+    """
+    Apply an uploaded Excel file to insert/update/deactivate students in this class.
+    JSON/form params:
+        - excel_file (file) or filename (string) referring to previously uploaded file
+        - notify (boolean: default True) -> whether to send notifications for rows with company+package
+    """
+    # Retrieve file
+    file_obj = request.files.get('excel_file')
+    if file_obj:
+        filepath = _save_uploaded_excel(file_obj, prefix=f"class{class_id}_update")
+    else:
+        data = request.get_json() or request.form
+        filename = data.get('filename')
+        if not filename:
+            return jsonify({'success': False, 'message': 'No file provided'}), 400
+        filepath = os.path.join(EXCEL_UPLOAD_DIR, filename)
+        if not os.path.exists(filepath):
+            return jsonify({'success': False, 'message': 'File not found'}), 404
+
+    notify = request.form.get('notify', '1') != '0' if request.form else request.get_json().get('notify', True)
+
+    parsed = _parse_excel_file(filepath)
+    if isinstance(parsed, dict) and parsed.get('error'):
+        return jsonify({'success': False, 'message': parsed.get('error')}), 400
+
+    # Apply updates (this commits per-row)
+    results = _apply_updates(class_id, parsed, notify=bool(notify))
+    summary = {
+        'total_rows': len(parsed),
+        'actions': {
+            'inserted': sum(1 for r in results if r.get('action') == 'inserted' and r.get('success')),
+            'updated': sum(1 for r in results if r.get('action') == 'updated' and r.get('success')),
+            'deactivated': sum(1 for r in results if r.get('action') == 'deactivated' and r.get('success')),
+            'failed': sum(1 for r in results if not r.get('success')),
+        }
+    }
+    return jsonify({'success': True, 'summary': summary, 'details': results})
+
+
 @app.route('/class/<int:class_id>/edit', methods=['GET', 'POST'])
 @teacher_required
 def edit_class(class_id):
@@ -936,13 +1557,18 @@ def add_student(class_id):
             db.session.add(student)
             db.session.commit()
             
-            # Trigger placement notification if both company and package are filled
+            # Trigger placement notification if both company and package are filled (queued)
             if company_name and package:
                 notification_sent = trigger_placement_notification(student)
                 if notification_sent:
-                    flash('Student added and placement notification sent!', 'success')
+                    flash('Student added and placement notification queued!', 'success')
                 else:
-                    flash('Student added. Placement notification could not be sent.', 'info')
+                    flash('Student added. Placement notification could not be queued.', 'info')
+            # Broadcast student added
+            try:
+                broadcast_event({'type': 'student_updated', 'student_id': student.id, 'class_id': class_id})
+            except Exception:
+                pass
             else:
                 flash('Student added successfully.', 'success')
             
@@ -998,10 +1624,23 @@ def edit_student(student_id):
         try:
             db.session.commit()
             
-            # Trigger notification if company/package just filled
+            # Trigger notification if company/package just filled - schedule in background
             if (not old_company or not old_package) and student.company_name and student.package:
-                trigger_placement_notification(student)
-                flash('Student updated and placement notification sent!', 'success')
+                # mark queued states so UI reflects the task
+                student.last_whatsapp_status = 'queued'
+                student.last_call_status = 'queued'
+                try:
+                    db.session.commit()
+                except Exception:
+                    db.session.rollback()
+                enqueue_whatsapp_task(student.id)
+                enqueue_call_task(student.id)
+                flash('Student updated and placement notification queued!', 'success')
+            # Broadcast update to clients
+            try:
+                broadcast_event({'type': 'student_updated', 'student_id': student.id, 'class_id': student.class_id})
+            except Exception:
+                pass
             else:
                 flash('Student updated successfully.', 'success')
             
@@ -1088,22 +1727,32 @@ def send_whatsapp_notification():
         
         # Send WhatsApp notification
         whatsapp_result = send_placement_whatsapp(student_data)
-        
-        if whatsapp_result.get('success') if isinstance(whatsapp_result, dict) else whatsapp_result:
-            # Update notification status in database
-            student.whatsapp_notification_sent = True
-            student.notification_sent_at = datetime.utcnow()
-            db.session.commit()
-            
-            return jsonify({
-                'success': True,
-                'message': 'WhatsApp message sent successfully'
-            })
-        else:
-            return jsonify({
-                'success': False,
-                'message': 'Failed to send WhatsApp message'
-            }), 500
+
+        sent_success = whatsapp_result.get('success') if isinstance(whatsapp_result, dict) else whatsapp_result
+        db_updated = False
+        if sent_success:
+            try:
+                student.whatsapp_notification_sent = True
+                student.notification_sent_at = datetime.utcnow()
+                db.session.commit()
+                db_updated = True
+            except Exception as commit_err:
+                db.session.rollback()
+                print(f"Failed to update DB after sending WhatsApp: {commit_err}")
+
+        # Broadcast task_completed so dashboard updates immediately
+        try:
+            broadcast_event({'type': 'task_completed', 'task': 'whatsapp', 'student_id': student.id, 'status': ('sent' if sent_success else 'failed'), 'whatsapp_notification_sent': db_updated})
+        except Exception:
+            pass
+
+        # Provide detailed result to the client so it can decide on recovery
+        return jsonify({
+            'success': bool(sent_success),
+            'message': 'WhatsApp message sent' if sent_success else 'Failed to send WhatsApp message',
+            'whatsapp_result': whatsapp_result if isinstance(whatsapp_result, dict) else {'success': bool(whatsapp_result)},
+            'db_updated': db_updated
+        }), (200 if sent_success else 500)
     
     except Exception as e:
         db.session.rollback()
@@ -1112,6 +1761,29 @@ def send_whatsapp_notification():
             'success': False,
             'message': str(e)
         }), 500
+
+
+@app.route('/mark-whatsapp-sent', methods=['POST'])
+@login_required
+def mark_whatsapp_sent():
+    """Mark a student's whatsapp_notification_sent flag in DB (idempotent)"""
+    try:
+        data = request.get_json()
+        student_id = data.get('student_id')
+        student = Student.query.get_or_404(student_id)
+        if not student.whatsapp_notification_sent:
+            student.whatsapp_notification_sent = True
+            student.notification_sent_at = datetime.utcnow()
+            db.session.commit()
+            try:
+                broadcast_event({'type': 'task_completed', 'task': 'whatsapp', 'student_id': student.id, 'status': 'sent', 'whatsapp_notification_sent': True})
+            except Exception:
+                pass
+        return jsonify({'success': True, 'message': 'Marked as sent'})
+    except Exception as e:
+        db.session.rollback()
+        print(f"Error marking WhatsApp sent in DB: {e}")
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 
 # ==================== Admin View Routes ====================
@@ -1171,12 +1843,15 @@ if __name__ == '__main__':
         
         # Clear old sessions to force re-login on startup
         clear_old_sessions()
-        
-        # Print database status
-        if db_exists:
-            print("[INFO] [OK] Using existing database")
-        else:
-            print("[INFO] [OK] New database created successfully")
+
+    # Start background task workers
+    start_task_workers()
+
+    # Print database status
+    if db_exists:
+        print("[INFO] [OK] Using existing database")
+    else:
+        print("[INFO] [OK] New database created successfully")
     
     print("""
     ========================================================

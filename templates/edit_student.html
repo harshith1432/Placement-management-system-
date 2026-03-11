@@ -102,7 +102,7 @@
                         <small class="form-help">Accepted: PDF, DOC, DOCX, JPG, PNG (Max 10MB)</small>
                         {% if student.confirmation_letter_path %}
                         <p style="margin-top: 0.5rem;">
-                            <small class="text-muted">Current: <a href="{{ student.confirmation_letter_path }}" target="_blank">{{ student.confirmation_letter_path.split('/')[-1] }}</a></small>
+                            <small class="text-muted">Current: <a href="{{ student.confirmation_letter_path }}">{{ student.confirmation_letter_path.split('/')[-1] }}</a></small>
                         </p>
                         {% endif %}
                     </div>

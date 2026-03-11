@@ -20,6 +20,35 @@ BOT_STATUS_TIMEOUT = 15  # increased from 5 to 15 seconds
 # Configure timezone for India
 IST = pytz.timezone('Asia/Kolkata')
 
+
+def delete_audio_file_safe(path, reason='sent'):
+    """
+    Delete audio file safely only if it's under static/audio directory.
+    Returns True if deletion succeeded, False otherwise.
+    """
+    try:
+        if not path:
+            return False
+        # Only delete under static/audio to be extra-safe
+        safe_root = os.path.abspath(os.path.join(os.getcwd(), 'static', 'audio'))
+        abs_path = os.path.abspath(path)
+        # Normalize case for cross-platform path comparisons
+        norm_safe_root = os.path.normcase(safe_root)
+        norm_abs_path = os.path.normcase(abs_path)
+        if not norm_abs_path.startswith(norm_safe_root):
+            print(f"[WARN] Not deleting audio file outside static/audio: {abs_path}")
+            return False
+        if os.path.exists(abs_path):
+            os.remove(abs_path)
+            print(f"[OK] Deleted audio file after {reason}: {abs_path}")
+            return True
+        else:
+            print(f"[INFO] Audio file not found for deletion: {abs_path}")
+            return False
+    except Exception as e:
+        print(f"[ERROR] Failed to delete audio file {path}: {e}")
+        return False
+
 # ============================================================================
 # BOT HEALTH CHECK
 # ============================================================================
@@ -252,6 +281,14 @@ Contact our office for further details.
         language = None
         translated_text = None
         
+        # Local wrapper uses top-level helper to allow testing
+        def _safe_delete_audio_file(path, reason='sent'):
+            try:
+                return delete_audio_file_safe(path, reason=reason)
+            except Exception as e:
+                print(f"[ERROR] Failed to delete audio file {path}: {e}")
+                return False
+
         # Check if audio was pre-generated
         if pre_generated_audio_path and os.path.exists(pre_generated_audio_path):
             print(f"[OK] Using pre-generated audio: {pre_generated_audio_path}")
@@ -262,6 +299,11 @@ Contact our office for further details.
                 audio_file,
                 caption=f'Placement Notification - {mother_tongue}'
             )
+            # If audio was provided by user (pre-generated) and configured to delete, check flag
+            if audio_sent and student_data.get('delete_after_send'):
+                # Small delay to allow bot to read the file before deletion
+                time.sleep(1)
+                _safe_delete_audio_file(audio_file, reason='sent (pre-generated)')
         else:
             # Generate voice message with translation
             print(f"[INFO] Generating voice message with translation to {mother_tongue}...")
@@ -291,6 +333,11 @@ Contact our office for further details.
                     audio_file,
                     caption=f'Placement Notification - {voice_result.get("language_name")}'
                 )
+                # By default auto-delete generated audio files after successful send
+                if audio_sent:
+                    # Small delay to allow bot to read the file before deletion
+                    time.sleep(1)
+                    _safe_delete_audio_file(audio_file, reason='sent (generated)')
             else:
                 print(f"[WARN] Voice generation failed: {voice_result.get('error')}")
                 print(f"[INFO] Continuing with text message only")
@@ -557,7 +604,7 @@ def get_placement_notifications(student_name, company_name, package, mother_tong
 # TWILIO CALLING INTEGRATION
 # ============================================================================
 
-def send_placement_call_with_twilio(parent_phone, call_script, student_name, company_name):
+def send_placement_call_with_twilio(parent_phone, call_script, student_name, company_name, language_code='en', call_voice=None, call_prosody=None):
     """
     Send a phone call notification using Twilio
     Only for phone calls - does NOT affect WhatsApp messages
@@ -593,7 +640,10 @@ def send_placement_call_with_twilio(parent_phone, call_script, student_name, com
             parent_phone,
             call_script,
             student_name,
-            company_name
+            company_name,
+            language_code
+            , call_voice
+            , call_prosody
         )
         
         return call_result

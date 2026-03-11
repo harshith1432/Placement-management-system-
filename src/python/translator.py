@@ -7,38 +7,72 @@ Supports both online (googletrans) and offline translation
 import re
 
 try:
-    from googletrans import Translator
+    from deep_translator import GoogleTranslator
     TRANSLATOR_AVAILABLE = True
 except (ImportError, ModuleNotFoundError):
     TRANSLATOR_AVAILABLE = False
-    print("[WARNING] googletrans not available. Install with: pip install googletrans==4.0.0rc1")
+    print("[WARNING] deep-translator not available. Install with: pip install deep-translator")
     print("[INFO] Using built-in translations for common messages...")
 
 # Pre-built translations for common placement messages
 # This acts as fallback when googletrans is not available
 PREBUILT_TRANSLATIONS = {
-    'en': 'Congratulations! Your child {name} has been selected for a job at {company} with a package of {package} Lakh Rupees. Congratulations.',
+    'en': (
+        "Congratulations. Your child {name} has been selected for a job at "
+        "{company} with a package of {package} lakh rupees."
+    ),
 
-    'kn': 'ಅಭಿನಂದನೆಗಳು! ನಿಮ್ಮ ಮಗುವಾದ {name} ಅವರು {company} ಸಂಸ್ಥೆಯಲ್ಲಿ {package} ಲಕ್ಷ ರೂಪಾಯಿಗಳ ಪ್ಯಾಕೇಜ್‌ನೊಂದಿಗೆ ಉದ್ಯೋಗಕ್ಕೆ ಆಯ್ಕೆಯಾಗಿದ್ದಾರೆ. ಅಭಿನಂದನೆಗಳು.',
+    'kn': (
+        "ಅಭಿನಂದನೆಗಳು. ನಿಮ್ಮ ಮಗುವಾದ {name} ಅವರು {company} ಸಂಸ್ಥೆಯಲ್ಲಿ "
+        "{package} ಲಕ್ಷ ರೂಪಾಯಿಗಳ ಪ್ಯಾಕೇಜ್ ನೊಂದಿಗೆ ಉದ್ಯೋಗಕ್ಕೆ ಆಯ್ಕೆಯಾಗಿದ್ದಾರೆ."
+    ),
 
-    'ta': 'வாழ்த்துக்கள்! உங்கள் குழந்தை {name} அவர்கள் {company} நிறுவனத்தில் {package} லட்சம் ரூபாய் சம்பளத்தில் வேலைக்கு தேர்வு செய்யப்பட்டுள்ளார். வாழ்த்துக்கள்.',
+    'ta': (
+        "வாழ்த்துக்கள். உங்கள் குழந்தை {name} அவர்கள் {company} நிறுவனத்தில் "
+        "{package} லட்சம் ரூபாய் சம்பளத்தில் வேலைக்கு தேர்வு செய்யப்பட்டுள்ளார்."
+    ),
 
-    'hi': 'बधाई हो! आपके बच्चे {name} को {company} कंपनी में {package} लाख रुपये के पैकेज के साथ नौकरी मिली है. बधाई हो.',
+    'hi': (
+        "बधाई हो. आपके बच्चे {name} को {company} कंपनी में "
+        "{package} लाख रुपये के पैकेज के साथ नौकरी मिली है."
+    ),
 
-    'te': 'అభినందనలు! మీ బిడ్డ {name} గారు {company} సంస్థలో {package} లక్షల రూపాయల ప్యాకేజీతో ఉద్యోగానికి ఎంపికయ్యారు. అభినందనలు.',
+    'te': (
+        "అభినందనలు. మీ బిడ్డ {name} గారు {company} సంస్థలో "
+        "{package} లక్షల రూపాయల ప్యాకేజీతో ఉద్యోగానికి ఎంపికయ్యారు."
+    ),
 
-    'ml': 'അഭിനന്ദനങ്ങൾ! നിങ്ങളുടെ മകൻ/മകൾ {name} {company} സ്ഥാപനത്തിൽ {package} ലക്ഷത്തിന്റെ പാക്കേജോടെ ജോലി ലഭിച്ചിട്ടുണ്ട്. അഭിനന്ദനങ്ങൾ.',
+    'ml': (
+        "അഭിനന്ദനങ്ങൾ. നിങ്ങളുടെ മകൻ അല്ലെങ്കിൽ മകൾ {name} "
+        "{company} സ്ഥാപനത്തിൽ {package} ലക്ഷത്തിന്റെ പാക്കേജോടെ ജോലി ലഭിച്ചിട്ടുണ്ട്."
+    ),
 
-    'gu': 'અભિનંદન! તમારા બાળક {name} ને {company} કંપનીમાં {package} લાખ રૂપિયાના પેકેજ સાથે નોકરી મળી છે. અભિનંદન.',
+    'gu': (
+        "અભિનંદન. તમારા બાળક {name} ને {company} કંપનીમાં "
+        "{package} લાખ રૂપિયાના પેકેજ સાથે નોકરી મળી છે."
+    ),
 
-    'mr': 'अभिनंदन! आपल्या मुलगा/मुलगी {name} यांची {company} कंपनीत {package} लाख रुपयांच्या पॅकेजसह निवड झाली आहे. अभिनंदन.',
+    'mr': (
+        "अभिनंदन. आपल्या मुलगा किंवा मुलगी {name} यांची {company} कंपनीत "
+        "{package} लाख रुपयांच्या पॅकेजसह निवड झाली आहे."
+    ),
 
-    'pa': 'ਮੁਬਾਰਕਾਂ! ਤੁਹਾਡੇ ਬੱਚੇ {name} ਦੀ {company} ਕੰਪਨੀ ਵਿੱਚ {package} ਲੱਖ ਰੁਪਏ ਦੇ ਪੈਕੇਜ ਨਾਲ ਚੋਣ ਹੋਈ ਹੈ। ਮੁਬਾਰਕਾਂ.',
+    'pa': (
+        "ਮੁਬਾਰਕਾਂ. ਤੁਹਾਡੇ ਬੱਚੇ {name} ਦੀ {company} ਕੰਪਨੀ ਵਿੱਚ "
+        "{package} ਲੱਖ ਰੁਪਏ ਦੇ ਪੈਕੇਜ ਨਾਲ ਚੋਣ ਹੋਈ ਹੈ."
+    ),
 
-    'bn': 'অভিনন্দন! আপনার সন্তান {name} {company} কোম্পানিতে {package} লক্ষ টাকার প্যাকেজসহ চাকরি পেয়েছেন। অভিনন্দন।',
+    'bn': (
+        "অভিনন্দন. আপনার সন্তান {name} {company} কোম্পানিতে "
+        "{package} লক্ষ টাকার প্যাকেজসহ চাকরি পেয়েছেন."
+    ),
 
-    'or': 'ଅଭିନନ୍ଦନ! ଆପଣଙ୍କ ସନ୍ତାନ {name}ଙ୍କୁ {company} କମ୍ପାନୀରେ {package} ଲକ୍ଷ ଟଙ୍କା ପ୍ୟାକେଜ ସହିତ ଚାକିରି ମିଳିଛି। ଅଭିନନ୍ଦନ.'
+    'or': (
+        "ଅଭିନନ୍ଦନ. ଆପଣଙ୍କ ସନ୍ତାନ {name}ଙ୍କୁ {company} କମ୍ପାନୀରେ "
+        "{package} ଲକ୍ଷ ଟଙ୍କାର ପ୍ୟାକେଜ ସହିତ ଚାକିରି ମିଳିଛି."
+    )
 }
+
 
 
 
@@ -62,16 +96,15 @@ LANGUAGE_MAP = {
 _translator = None
 
 
-def get_translator():
-    """Get or initialize the translator instance"""
-    global _translator
-    if TRANSLATOR_AVAILABLE and _translator is None:
+def get_translator(lang_code='en'):
+    """Get a translator instance for a specific target language"""
+    if TRANSLATOR_AVAILABLE:
         try:
-            _translator = Translator()
+            return GoogleTranslator(source='auto', target=lang_code)
         except Exception as e:
             print(f"[WARNING] Failed to initialize translator: {e}")
             return None
-    return _translator
+    return None
 
 
 def get_language_code(mother_tongue):
@@ -129,12 +162,11 @@ def translate_message(text, mother_tongue):
         # Try online translation first
         if TRANSLATOR_AVAILABLE:
             try:
-                translator = get_translator()
+                translator = get_translator(lang_code)
                 if translator:
-                    print(f"[INFO] Translating message to {LANGUAGE_MAP.get(lang_code, {}).get('name', lang_code)} using Google Translate...")
+                    print(f"[INFO] Translating message to {LANGUAGE_MAP.get(lang_code, {}).get('name', lang_code)} using Deep Translator...")
                     
-                    translation = translator.translate(text, src_language='en', dest_language=lang_code)
-                    translated_text = translation['text']
+                    translated_text = translator.translate(text)
                     
                     lang_name = LANGUAGE_MAP.get(lang_code, {}).get('name', lang_code)
                     

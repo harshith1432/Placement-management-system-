@@ -103,12 +103,21 @@ class Student(db.Model):
     notification_sent_at = db.Column(db.DateTime)
     send_whatsapp = db.Column(db.Boolean, default=True)  # Enable/disable WhatsApp notifications
     whatsapp_notification_sent = db.Column(db.Boolean, default=False)  # Track WhatsApp send status
-    
+
+    # Bulk Excel / notification metadata (added for Excel import & bulk notifications)
+    is_active = db.Column(db.Boolean, default=True)
+    last_notification_sent_at = db.Column(db.DateTime)
+    last_whatsapp_status = db.Column(db.String(50))
+    last_call_status = db.Column(db.String(50))
+    preferred_voice = db.Column(db.String(80))
+    preferred_prosody = db.Column(db.String(80))
+    external_id = db.Column(db.String(120), index=True)
+
     def __repr__(self):
         return f'<Student {self.usn} - {self.full_name}>'
     
     def to_dict(self):
-        """Convert to dictionary for easier access"""
+        """Convert to dictionary for easier access (extended for Excel/import)"""
         return {
             'id': self.id,
             'usn': self.usn,
@@ -122,6 +131,13 @@ class Student(db.Model):
             'company_name': self.company_name,
             'package': self.package,
             'confirmation_letter_path': self.confirmation_letter_path,
+            'is_active': self.is_active,
+            'last_notification_sent_at': self.last_notification_sent_at,
+            'last_whatsapp_status': self.last_whatsapp_status,
+            'last_call_status': self.last_call_status,
+            'preferred_voice': self.preferred_voice,
+            'preferred_prosody': self.preferred_prosody,
+            'external_id': self.external_id
         }
 
 
