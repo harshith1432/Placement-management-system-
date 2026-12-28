@@ -1,5 +1,7 @@
 # Placement Management System
 
+[![CI](https://github.com/harshith1432/Placement-management-system-/actions/workflows/ci.yml/badge.svg)](https://github.com/harshith1432/Placement-management-system-/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) ![Python](https://img.shields.io/badge/python-3.12-blue.svg)
+
 A modern, secure, and professional application built to manage student placements and automate notifications via WhatsApp and Twilio.
 
 ## 🚀 Features
